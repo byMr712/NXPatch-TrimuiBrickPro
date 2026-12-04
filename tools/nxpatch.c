@@ -186,9 +186,9 @@ static size_t grid_up_off, grid_down_off;
  * Все адреса — из nextui.elf 2.5.1, применение защищено проверкой сигнатур. */
 static size_t cb_off;
 static size_t cs_label_off, cs_prompt_off, cs_roms_off, cs_tmpdir_off, cs_title_off, cs_tmp_off;
-static size_t cs_back_off, cs_cont_prefix_off, cs_fmt_ss_off;
+static size_t cs_back_off, cs_cont_prefix_off, cs_fmt_ss_off, cs_flag_off, cs_rb_off, cs_wb_off;
 static uint64_t cs_stub_item_va, cs_stub_item2_va, cs_stub_act_va;
-static uint64_t cs_leave_hook_va, cs_hint_hook_va, cs_handle_hook_va;
+static uint64_t cs_leave_hook_va, cs_hint_hook_va, cs_handle_hook_va, cs_launch_hook_va, cs_loadlast_hook_va;
 static int cs_built, cs_patched;
 
 #define A_CTX_ADD     0x41c7b0ULL  /* addItem(items, &count, label, id) */
@@ -209,6 +209,11 @@ static int cs_built, cs_patched;
 #define P_FREE        0x407350ULL
 #define P_STRLEN      0x4074c0ULL
 #define P_STRNCMP     0x406b30ULL
+#define P_FOPEN       0x406e70ULL
+#define P_FREAD       0x406830ULL
+#define P_FWRITE      0x4073e0ULL
+#define P_FCLOSE      0x4070a0ULL
+#define P_REMOVE      0x406cf0ULL
 #define P_STRCMP      0x407170ULL
 #define P_MEMMOVE     0x407450ULL
 #define A_RENDERTEXT  0x43a7e0ULL  /* GFX_renderText(font, text, color) */
@@ -379,6 +384,10 @@ static void fix_cbz_cave(size_t at, uint64_t target, int rt) {
     int64_t d = (int64_t)target - (int64_t)(cave_vaddr + at);
     wr32(cave + at, 0x34000000u | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5) | (uint32_t)rt);
 }
+static void fix_cbnz_cave(size_t at, uint64_t target, int rt) {
+    int64_t d = (int64_t)target - (int64_t)(cave_vaddr + at);
+    wr32(cave + at, 0x35000000u | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5) | (uint32_t)rt);
+}
 
 static uint64_t g_mark_log;
 static uint64_t g_mark_st[16];
@@ -403,6 +412,9 @@ static int build_console_search(void) {
     uint64_t s_title = cs_str(&cs_title_off, "Поиск: %s");
     uint64_t s_back = cs_str(&cs_back_off, "НАЗАД В ПОИСК");
     uint64_t s_cont_prefix = cs_str(&cs_cont_prefix_off, "» ");
+    uint64_t s_flag = cs_str(&cs_flag_off, "/tmp/.nxflag");
+    uint64_t s_rb = cs_str(&cs_rb_off, "rb");
+    uint64_t s_wb = cs_str(&cs_wb_off, "wb");
     uint64_t s_fmt_ss = cs_str(&cs_fmt_ss_off, "%s%s");
     uint64_t s_empty = cs_str(&cs_tmp_off, "");
     while (cb_off % 8) cave[cb_off++] = 0;
@@ -780,6 +792,119 @@ static int build_console_search(void) {
      * Всё в памяти: только поля структур Recent, без stat/чтения файлов.
      * Один проход на список: serial Directory пишется в cont_state_va, дальше
      * выход по одному сравнению (и по маркеру alpha == -1 после вставки). */
+    /* ==================== метка «запуск со строки Продолжить» ====================
+     * Строка «Продолжить» — копия игры с alpha == -1. При её запуске пишем
+     * /tmp/.nxflag (4 байта, маркер). После игры nextui стартует заново, и
+     * хук loadLast() оставляет выбор на строке «Продолжить». */
+    uint64_t flag_check_va = cave_vaddr + cb_off;
+    e_stp_pre(29, 30, 31, -6);           /* 0x30 */
+    e_stp_off(19, 20, 31, 2);
+    e_str_x(21, 31, 0x20);
+    e_adrp(0, s_flag); e_addi(0, 0, (uint32_t)(s_flag & 0xFFF));
+    e_adrp(1, s_rb); e_addi(1, 1, (uint32_t)(s_rb & 0xFFF));
+    e_bl(P_FOPEN);
+    size_t fc_out = cb_off; cb32(0);     /* cbz x0 -> out0 */
+    e_mov(19, 0);
+    e_addi(0, 31, 0x24);
+    e_movi(1, 4); e_movi(2, 1); e_mov(3, 19);
+    e_bl(P_FREAD);
+    e_mov(0, 19); e_bl(P_FCLOSE);
+    e_adrp(0, s_flag); e_addi(0, 0, (uint32_t)(s_flag & 0xFFF));
+    e_bl(P_REMOVE);
+    e_ldr_w(9, 31, 0x24);                /* маркер из файла */
+    e_movi(10, 0xC0DE);
+    e_cmp_r(9, 10);
+    size_t fc_nm = cb_off; cb32(0);      /* b.ne -> out0 */
+    e_movi(0, 1);
+    size_t fc_b = cb_off; cb32(0);       /* b -> epilogue */
+    uint64_t fc_out0 = cbpc();
+    e_movi(0, 0);
+    uint64_t fc_epi = cbpc();
+    e_ldr_x(21, 31, 0x20);
+    e_ldp_off(19, 20, 31, 2);
+    e_ldp_post(29, 30, 31, 6);
+    e_ret();
+    fix_cbz64_cave(fc_out, fc_out0, 0);
+    fix_bcond_cave(fc_nm, 0x1 /*NE*/, fc_out0);
+    {   int64_t d = (int64_t)fc_epi - (int64_t)(cave_vaddr + fc_b);
+        wr32(cave + fc_b, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
+
+    /* хук на bl openRom в Entry_open: отметить запуск строки «Продолжить» */
+    cs_launch_hook_va = cave_vaddr + cb_off;
+    e_stp_pre(0, 1, 31, -8);             /* 0x40 */
+    e_stp_off(2, 3, 31, 2);
+    e_str_x(30, 31, 0x20);
+    e_str_x(19, 31, 0x30);
+    e_ldr_w(9, 21, 0x1c);                /* entry->alpha */
+    e_add_w(9, 9, 1);
+    size_t lh_skip1 = cb_off; cb32(0);   /* cbnz w9 -> skip */
+    e_movi(10, 0xC0DE);
+    e_str_w(10, 31, 0x28);
+    e_adrp(0, s_flag); e_addi(0, 0, (uint32_t)(s_flag & 0xFFF));
+    e_adrp(1, s_wb); e_addi(1, 1, (uint32_t)(s_wb & 0xFFF));
+    e_bl(P_FOPEN);
+    size_t lh_no = cb_off; cb32(0);      /* cbz x0 -> skip */
+    e_mov(19, 0);
+    e_addi(0, 31, 0x28);
+    e_movi(1, 4); e_movi(2, 1); e_mov(3, 19);
+    e_bl(P_FWRITE);
+    e_mov(0, 19); e_bl(P_FCLOSE);
+    uint64_t lh_skip = cbpc();
+    e_ldr_x(19, 31, 0x30);
+    e_ldr_x(30, 31, 0x20);
+    e_ldp_off(2, 3, 31, 2);
+    e_ldp_post(0, 1, 31, 8);
+    e_b(0x4a50f0ULL);
+    fix_cbnz_cave(lh_skip1, lh_skip, 9);
+    fix_cbz64_cave(lh_no, lh_skip, 0);
+
+    /* ==================== восстановление после игры ====================
+     * main вызывает loadLast(): тот выделяет сыгранную игру по /tmp/last.txt.
+     * Если игру запускали со строки «Продолжить», ставим выбор на неё (0). */
+    cs_loadlast_hook_va = cave_vaddr + cb_off;
+    e_stp_pre(29, 30, 31, -8);           /* 0x40 */
+    e_stp_off(19, 20, 31, 2);
+    e_str_x(21, 31, 0x20);
+    e_bl(0x4aa060ULL);                   /* loadLast() */
+    e_adrp(9, G_TOP); e_ldr_x(9, 9, (uint32_t)(G_TOP & 0xFFF));
+    size_t ll_nt = cb_off; cb32(0);      /* cbz x9 -> out */
+    e_ldr_x(10, 9, 0);
+    size_t ll_np = cb_off; cb32(0);      /* cbz x10 -> out */
+    e_mov(0, 10);
+    e_adrp(1, s_roms); e_addi(1, 1, (uint32_t)(s_roms & 0xFFF));
+    e_movi(2, 17);
+    e_bl(P_STRNCMP);
+    size_t ll_nr = cb_off; cb32(0);      /* cbnz w0 -> out */
+    e_bl(flag_check_va);
+    size_t ll_noflag = cb_off; cb32(0);  /* cbz w0 -> direct_game */
+    /* запускали строку «Продолжить»: выбор на ней (index 0) */
+    e_adrp(9, G_TOP); e_ldr_x(9, 9, (uint32_t)(G_TOP & 0xFFF));
+    size_t ll_nt2 = cb_off; cb32(0);     /* cbz x9 -> out */
+    e_str_w(31, 9, 0x8c);
+    e_str_w(31, 9, 0x90);
+    size_t ll_row_b = cb_off; cb32(0);   /* b -> out */
+    /* обычная игра: loadLast выделил индекс k без нашей строки; после
+       вставки строка сдвинет игры на 1 — заранее берём k+1 */
+    uint64_t ll_direct = cbpc();
+    e_adrp(9, G_TOP); e_ldr_x(9, 9, (uint32_t)(G_TOP & 0xFFF));
+    size_t ll_nt3 = cb_off; cb32(0);     /* cbz x9 -> out */
+    e_ldr_w(10, 9, 0x8c);
+    e_add_w(10, 10, 1);
+    e_str_w(10, 9, 0x8c);
+    uint64_t ll_out = cbpc();
+    e_ldr_x(21, 31, 0x20);
+    e_ldp_off(19, 20, 31, 2);
+    e_ldp_post(29, 30, 31, 8);
+    e_ret();
+    fix_cbz64_cave(ll_nt, ll_out, 9);
+    fix_cbz64_cave(ll_np, ll_out, 10);
+    fix_cbnz_cave(ll_nr, ll_out, 0);
+    fix_cbz_cave(ll_noflag, ll_direct, 0);
+    fix_cbz64_cave(ll_nt2, ll_out, 9);
+    fix_cbz64_cave(ll_nt3, ll_out, 9);
+    {   int64_t d = (int64_t)ll_out - (int64_t)(cave_vaddr + ll_row_b);
+        wr32(cave + ll_row_b, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
+
     uint64_t cont_va = cave_vaddr + cb_off;
     e_stp_pre(19, 20, 31, -44);          /* 0x160, буфер 0x60..0x160 */
     e_stp_off(21, 22, 31, 2);
@@ -874,20 +999,6 @@ static int build_console_search(void) {
     size_t c_np_done = cb_off; cb32(0);  /* b -> done */
     /* ---- нашли: создаём строку из записи списка ---- */
     uint64_t c_found = cbpc();
-    /* восстановить позицию, если эта консоль уже открывалась */
-    e_ldr_w(10, 31, 0x58);
-    e_ldr_w(11, 28, 0);
-    e_cmp_r(10, 11);
-    size_t c_rst_fresh = cb_off; cb32(0);   /* b.ne -> fresh */
-    e_ldrh(24, 28, 4);
-    e_ldrh(25, 28, 6);
-    size_t c_rst_skip = cb_off; cb32(0);    /* b -> after fresh */
-    uint64_t c_rst_fresh_l = cbpc();
-    e_movi(24, 0); e_movi(25, 0);
-    uint64_t c_rst_after = cbpc();
-    fix_bcond_cave(c_rst_fresh, 0x1 /*NE*/, c_rst_fresh_l);
-    {   int64_t d = (int64_t)c_rst_after - (int64_t)(cave_vaddr + c_rst_skip);
-        wr32(cave + c_rst_skip, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
     e_ldr_x(0, 9, 0);
     e_ldr_w(1, 9, 0x18);
     e_ldr_x(2, 9, 8);
@@ -941,31 +1052,64 @@ static int build_console_search(void) {
     e_csel(0, 0, 3, 0xC);                /* rows = max(rows,1) */
     e_cmp_r(0, 2);
     e_csel(0, 0, 2, 0xD);                /* rows = min(rows,count) */
-    /* selected = min(восстановленный, count-1) */
-    e_sub_w(4, 2, 1);
-    e_cmp_r(24, 4); e_csel(24, 24, 4, 0xD);
-    e_str_w(24, 19, 0x8c);
-    /* start = min(восстановленный, count-rows) */
-    e_sub_w_reg(5, 2, 0);
+    /* Первый список в процессе — тот, что открыл loadLast после игры:
+       selected там уже указывает на нужную игру (хук ниже сдвинул на +1).
+       Любой следующий вход в консоль начинаем со строки «Продолжить». */
+    e_adrp(9, cont_state_va); e_addi(9, 9, (uint32_t)(cont_state_va & 0xFFF));
+    e_ldrb(10, 9, 0);
+    e_movi(11, 1);
+    e_strb(11, 9, 0);
+    size_t c_norm = cb_off; cb32(0);     /* cbnz w10 -> continue_row */
+    e_ldr_w(24, 19, 0x8c);               /* selected */
+    size_t c_fresh = cb_off; cb32(0);    /* cbz w24 -> continue_row */
+    /* окно сдвигаем только если список был прокручен */
+    e_ldr_w(25, 19, 0x90);               /* start */
+    e_cmp_i(25, 0);
+    size_t c_nostart = cb_off; cb32(0);  /* b.eq -> start0 */
+    e_add_w(25, 25, 1);
+    e_sub_w_reg(5, 2, 0);                /* count-rows */
     e_cmp_r(25, 5); e_csel(25, 25, 5, 0xD);
     e_str_w(25, 19, 0x90);
-    /* end = min(start+rows, count) */
+    e_add_w_reg(6, 25, 0);               /* end = start+rows */
+    e_cmp_r(6, 2); e_csel(6, 6, 2, 0xD);
+    e_str_w(6, 19, 0x94);
+    size_t c_sj = cb_off; cb32(0);       /* b -> after_all */
+    uint64_t c_start0 = cbpc();
+    e_cmp_r(24, 0);                      /* игра помещается в окно? */
+    size_t c_fits = cb_off; cb32(0);     /* b.lt -> fits */
+    e_movi(25, 1);
+    e_str_w(25, 19, 0x90);               /* start = 1 */
     e_add_w_reg(6, 25, 0);
     e_cmp_r(6, 2); e_csel(6, 6, 2, 0xD);
     e_str_w(6, 19, 0x94);
+    size_t c_sj2 = cb_off; cb32(0);      /* b -> after_all */
+    uint64_t c_fits_l = cbpc();
+    e_str_w(0, 19, 0x94);                /* end = rows */
+    size_t c_sj3 = cb_off; cb32(0);      /* b -> after_all */
+    /* свежее открытие или строка «Продолжить»: start=0, selected=0 */
+    uint64_t c_cont_l = cbpc();
+    e_str_w(31, 19, 0x8c);
+    e_str_w(31, 19, 0x90);
+    e_cmp_r(0, 2); e_csel(0, 0, 2, 0xD);
+    e_str_w(0, 19, 0x94);
+    uint64_t c_after2 = cbpc();
+    fix_cbnz_cave(c_norm, c_cont_l, 10);
+    fix_cbz_cave(c_fresh, c_cont_l, 24);
+    fix_bcond_cave(c_nostart, 0x0 /*EQ*/, c_start0);
+    fix_bcond_cave(c_fits, 0xB /*LT*/, c_fits_l);
+
+    {   int64_t d = (int64_t)c_after2 - (int64_t)(cave_vaddr + c_sj);
+        wr32(cave + c_sj, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
+    {   int64_t d = (int64_t)c_after2 - (int64_t)(cave_vaddr + c_sj2);
+        wr32(cave + c_sj2, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
+    {   int64_t d = (int64_t)c_after2 - (int64_t)(cave_vaddr + c_sj3);
+        wr32(cave + c_sj3, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
     e_adrp(0, 0x4d7000ULL); e_movi(1, 1); e_strb(1, 0, 0xc04); /* dirty */
     size_t c_success = cb_off; cb32(0);  /* b -> done */
     uint64_t c_fail = cbpc();
     e_mov(0, 27); e_bl(A_ENTRY_FREE);
     size_t c_fail_done = cb_off; cb32(0); /* b -> done */
     uint64_t c_done = cbpc();
-    /* запомнить позицию для этой консоли */
-    e_ldr_w(9, 31, 0x58);
-    e_str_w(9, 28, 0);
-    e_ldr_w(10, 19, 0x8c);
-    e_strh(10, 28, 4);
-    e_ldr_w(11, 19, 0x90);
-    e_strh(11, 28, 6);
     uint64_t c_epilogue = cbpc();
     e_ldr_x(30, 31, 0x50);
     e_ldp_off(27, 28, 31, 8);
@@ -1337,26 +1481,32 @@ static int patch_kb_tweaks(void) {
 }
 
 static int patch_console_search(void) {
-    if (!cs_stub_item_va || !cs_stub_item2_va || !cs_stub_act_va || !cs_leave_hook_va || !cs_hint_hook_va || !cs_handle_hook_va) return 0;
+    if (!cs_stub_item_va || !cs_stub_item2_va || !cs_stub_act_va || !cs_leave_hook_va || !cs_hint_hook_va || !cs_handle_hook_va || !cs_launch_hook_va || !cs_loadlast_hook_va) return 0;
     uint8_t *p = file_ptr(0x41c910ULL, 4);
     uint8_t *q = file_ptr(0x49c330ULL, 4);
     uint8_t *r = file_ptr(0x41e3b8ULL, 4);
     uint8_t *lv = file_ptr(0x416600ULL, 4);
     uint8_t *hb = file_ptr(0x4293c0ULL, 4);
     uint8_t *hh = file_ptr(0x41d840ULL, 4);
-    if (!p || !q || !r || !lv || !hb || !hh) return 0;
+    uint8_t *os = file_ptr(0x4aa8f0ULL, 4);
+    uint8_t *ll = file_ptr(0x40821cULL, 4);
+    if (!p || !q || !r || !lv || !hb || !hh || !os || !ll) return 0;
     if (rd32(p) != 0xB9403FF3u) return 0; /* ldr w19,[sp,#0x3c] */
     if (rd32(r) != 0xB940D3E1u) return 0; /* ldr w1,[sp,#0xd0] */
     if (rd32(q) != 0xA9B853F3u) return 0; /* stp x19,x20,[sp,#-0x80]! */
     if (rd32(lv) != 0xA9BB53F3u) return 0; /* stp x19,x20,[sp,#-0x50]! */
     if (rd32(hb) != 0xD10843FFu) return 0; /* sub sp,sp,#0x210 */
     if (rd32(hh) != 0xD11C43FFu) return 0; /* sub sp,sp,#0x710 */
+    if (rd32(os) != enc_bl(0x4aa8f0ULL, 0x4a50f0ULL)) return 0; /* bl openRom */
+    if (rd32(ll) != enc_bl(0x40821cULL, 0x4aa060ULL)) return 0; /* bl loadLast */
     wr32(p, enc_b(0x41c910ULL, cs_stub_item_va));
     wr32(r, enc_b(0x41e3b8ULL, cs_stub_item2_va));
     wr32(q, enc_b(0x49c330ULL, cs_stub_act_va));
     wr32(lv, enc_b(0x416600ULL, cs_leave_hook_va));
     wr32(hb, enc_b(0x4293c0ULL, cs_hint_hook_va));
     wr32(hh, enc_b(0x41d840ULL, cs_handle_hook_va));
+    wr32(os, enc_bl(0x4aa8f0ULL, cs_launch_hook_va));
+    wr32(ll, enc_bl(0x40821cULL, cs_loadlast_hook_va));
     return 1;
 }
 

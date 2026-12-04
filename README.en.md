@@ -20,7 +20,10 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
   resumes by default: **A** starts the game from the beginning, **Y** continues,
   just like any other game.
 - After quitting a game the list stays on the item you launched it from instead
-  of jumping back to the "Continue" row at the top.
+  of jumping back to the "Continue" row at the top. If the game was launched
+  from the "Continue" row, the cursor stays on that row.
+- Entering a console normally always puts the cursor on the first row
+  ("Continue"); the selection no longer drifts on repeated visits.
 
 ## What Does This Patch Do
 
