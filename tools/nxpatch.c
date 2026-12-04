@@ -821,7 +821,7 @@ static int build_console_search(void) {
     e_add_w(9, 9, 1);
     e_b(c_hloop);
     uint64_t c_hend = cbpc();
-    e_str_w(10, 31, 0x40);
+    e_str_w(10, 31, 0x58);
     fix_bcond_cave(c_hdone, 0xA /*GE*/, c_hend);
     /* строка уже вставлена? (маркер alpha == -1) */
     e_ldr_x(9, 22, 0);
@@ -871,12 +871,11 @@ static int build_console_search(void) {
     e_add_w(26, 26, 1);
     e_b(c_sloop);
     uint64_t c_nopick = cbpc();
-    e_movi(9, 1); e_str_w(9, 31, 0x4c);
     size_t c_np_done = cb_off; cb32(0);  /* b -> done */
     /* ---- нашли: создаём строку из записи списка ---- */
     uint64_t c_found = cbpc();
     /* восстановить позицию, если эта консоль уже открывалась */
-    e_ldr_w(10, 31, 0x40);
+    e_ldr_w(10, 31, 0x58);
     e_ldr_w(11, 28, 0);
     e_cmp_r(10, 11);
     size_t c_rst_fresh = cb_off; cb32(0);   /* b.ne -> fresh */
@@ -954,7 +953,6 @@ static int build_console_search(void) {
     e_add_w_reg(6, 25, 0);
     e_cmp_r(6, 2); e_csel(6, 6, 2, 0xD);
     e_str_w(6, 19, 0x94);
-    e_movi(9, 1); e_str_w(9, 31, 0x4c);  /* "нашли" */
     e_adrp(0, 0x4d7000ULL); e_movi(1, 1); e_strb(1, 0, 0xc04); /* dirty */
     size_t c_success = cb_off; cb32(0);  /* b -> done */
     uint64_t c_fail = cbpc();
@@ -962,7 +960,7 @@ static int build_console_search(void) {
     size_t c_fail_done = cb_off; cb32(0); /* b -> done */
     uint64_t c_done = cbpc();
     /* запомнить позицию для этой консоли */
-    e_ldr_w(9, 31, 0x40);
+    e_ldr_w(9, 31, 0x58);
     e_str_w(9, 28, 0);
     e_ldr_w(10, 19, 0x8c);
     e_strh(10, 28, 4);
