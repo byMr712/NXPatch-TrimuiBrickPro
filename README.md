@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-TrimUI_Brick_Pro-blue.svg)
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
 ![Interface](https://img.shields.io/badge/Interface-Russian-blue.svg)
-![Patch](https://img.shields.io/badge/Patch-1.1-blue.svg)
+![Patch](https://img.shields.io/badge/Patch-1.2-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
 Патч для **NX Redux на TrimUI Brick Pro**, который переводит интерфейс на русский язык, меняет загрузочный логотип и добавляет несколько доработок меню. Патч накладывается «на лету» на уже установленные `nextui.elf` / `settings.elf` и так же просто снимается.
@@ -150,8 +150,8 @@ GCC при LTO разворачивает `snprintf(dst, 64, "Today")` в коп
   запросом, повторный назад — в список игр. Детали и адреса:
   [docs/console_search.md](docs/console_search.md);
 - **«Продолжить»** — первая строка списка консоли: самая свежая игра этой
-  консоли из «Недавних». A запускает её так же, как «Недавние» (с загрузкой
-  сейва, если он есть). Детали, замеры и грабли:
+  консоли из «Недавних». A запускает её с начала, Y — продолжает с
+  сейв-стейта, если он есть. Детали, замеры и грабли:
   [docs/continue_row.md](docs/continue_row.md).
 
 Скриншоты клавиатуры и результатов — в разделе [«Скриншоты»](#скриншоты).

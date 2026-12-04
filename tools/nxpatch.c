@@ -188,7 +188,7 @@ static size_t cb_off;
 static size_t cs_label_off, cs_prompt_off, cs_roms_off, cs_tmpdir_off, cs_title_off, cs_tmp_off;
 static size_t cs_back_off, cs_cont_prefix_off, cs_fmt_ss_off;
 static uint64_t cs_stub_item_va, cs_stub_item2_va, cs_stub_act_va;
-static uint64_t cs_leave_hook_va, cs_hint_hook_va, cs_handle_hook_va, cs_open_hook_va;
+static uint64_t cs_leave_hook_va, cs_hint_hook_va, cs_handle_hook_va;
 static int cs_built, cs_patched;
 
 #define A_CTX_ADD     0x41c7b0ULL  /* addItem(items, &count, label, id) */
@@ -986,37 +986,6 @@ static int build_console_search(void) {
     cb32(0xD11C43FFu);                   /* sub sp,sp,#0x710 */
     e_b(0x41d844ULL);
 
-    /* хук openSelected: A на нашей строке — запуск с сохранения */
-    cs_open_hook_va = cave_vaddr + cb_off;
-    e_adrp(9, G_TOP); e_ldr_x(9, 9, (uint32_t)(G_TOP & 0xFFF));
-    size_t o_notop = cb_off; cb32(0);
-    e_ldr_x(11, 9, 0x10);
-    size_t o_noent = cb_off; cb32(0);
-    e_ldr_w(10, 9, 0x8c);
-    e_ldr_w(12, 11, 0);
-    e_cmp_i(10, 0);
-    size_t o_neg = cb_off; cb32(0);
-    e_cmp_r(10, 12);
-    size_t o_ge = cb_off; cb32(0);
-    e_ldr_x(13, 11, 8);
-    e_ldr_reg(14, 13, 10, 3);
-    size_t o_noe = cb_off; cb32(0);
-    e_ldr_w(15, 14, 0x1c);
-    e_add_w(15, 15, 1);
-    size_t o_nset = cb_off; cb32(0);     /* cbnz w15 -> pass */
-    e_adrp(9, G_RESUME); e_addi(9, 9, (uint32_t)(G_RESUME & 0xFFF));
-    e_ldrb(10, 9, 0); e_strb(10, 9, 1); /* should_resume = can_resume */
-    uint64_t o_pass = cbpc();
-    cb32(0xA9BD53F3u);                   /* stp x19,x20,[sp,#-0x30]! */
-    e_b(0x416814ULL);
-    fix_cbz64_cave(o_notop, o_pass, 9);
-    fix_cbz64_cave(o_noent, o_pass, 11);
-    fix_bcond_cave(o_neg, 0xB /*LT*/, o_pass);
-    fix_bcond_cave(o_ge, 0xA /*GE*/, o_pass);
-    fix_cbz64_cave(o_noe, o_pass, 14);
-    {   int64_t d = (int64_t)o_pass - (int64_t)(cave_vaddr + o_nset);
-        wr32(cave + o_nset, 0x35000000u | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5) | 15u); }
-
     /* ==================== обработчик id 42 ==================== */
     cs_stub_act_va = cave_vaddr + cb_off;
     e_cmp_i(0, 42);
@@ -1332,29 +1301,26 @@ static int patch_kb_tweaks(void) {
 }
 
 static int patch_console_search(void) {
-    if (!cs_stub_item_va || !cs_stub_item2_va || !cs_stub_act_va || !cs_leave_hook_va || !cs_hint_hook_va || !cs_handle_hook_va || !cs_open_hook_va) return 0;
+    if (!cs_stub_item_va || !cs_stub_item2_va || !cs_stub_act_va || !cs_leave_hook_va || !cs_hint_hook_va || !cs_handle_hook_va) return 0;
     uint8_t *p = file_ptr(0x41c910ULL, 4);
     uint8_t *q = file_ptr(0x49c330ULL, 4);
     uint8_t *r = file_ptr(0x41e3b8ULL, 4);
     uint8_t *lv = file_ptr(0x416600ULL, 4);
     uint8_t *hb = file_ptr(0x4293c0ULL, 4);
     uint8_t *hh = file_ptr(0x41d840ULL, 4);
-    uint8_t *os = file_ptr(0x416810ULL, 4);
-    if (!p || !q || !r || !lv || !hb || !hh || !os) return 0;
+    if (!p || !q || !r || !lv || !hb || !hh) return 0;
     if (rd32(p) != 0xB9403FF3u) return 0; /* ldr w19,[sp,#0x3c] */
     if (rd32(r) != 0xB940D3E1u) return 0; /* ldr w1,[sp,#0xd0] */
     if (rd32(q) != 0xA9B853F3u) return 0; /* stp x19,x20,[sp,#-0x80]! */
     if (rd32(lv) != 0xA9BB53F3u) return 0; /* stp x19,x20,[sp,#-0x50]! */
     if (rd32(hb) != 0xD10843FFu) return 0; /* sub sp,sp,#0x210 */
     if (rd32(hh) != 0xD11C43FFu) return 0; /* sub sp,sp,#0x710 */
-    if (rd32(os) != 0xA9BD53F3u) return 0; /* stp x19,x20,[sp,#-0x30]! */
     wr32(p, enc_b(0x41c910ULL, cs_stub_item_va));
     wr32(r, enc_b(0x41e3b8ULL, cs_stub_item2_va));
     wr32(q, enc_b(0x49c330ULL, cs_stub_act_va));
     wr32(lv, enc_b(0x416600ULL, cs_leave_hook_va));
     wr32(hb, enc_b(0x4293c0ULL, cs_hint_hook_va));
     wr32(hh, enc_b(0x41d840ULL, cs_handle_hook_va));
-    wr32(os, enc_b(0x416810ULL, cs_open_hook_va));
     return 1;
 }
 

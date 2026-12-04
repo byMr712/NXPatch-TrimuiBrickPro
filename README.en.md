@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-TrimUI_Brick_Pro-blue.svg)
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
 ![Interface](https://img.shields.io/badge/Interface-Russian-blue.svg)
-![Patch](https://img.shields.io/badge/Patch-1.1-blue.svg)
+![Patch](https://img.shields.io/badge/Patch-1.2-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
 A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface into Russian, replaces the boot logo and adds a few menu improvements. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
@@ -150,8 +150,8 @@ Both live in the same cave and are wired in through hooks on the list handler:
   prompt with the previous query; back again returns to the game list.
   Details and addresses: [docs/console_search.md](docs/console_search.md);
 - **"Continue"** — the first row of a console list: that console's newest game
-  from Recents. A launches it the same way Recents does (loading the save state
-  when there is one). Details, measurements and pitfalls:
+  from Recents. A launches it from the beginning; Y continues from the save
+  state when there is one. Details, measurements and pitfalls:
   [docs/continue_row.md](docs/continue_row.md).
 
 Screenshots of the keyboard and results are in the [Screenshots](#screenshots) section.

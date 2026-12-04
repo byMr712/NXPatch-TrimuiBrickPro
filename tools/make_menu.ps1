@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Ver = '1.1',
+    [string]$Ver = '1.2',
     [string]$FontPath = (Join-Path $PSScriptRoot 'font1.ttf'),
     [string]$OutDir = (Join-Path $PSScriptRoot '..\port\Tools\.nxredux')
 )
