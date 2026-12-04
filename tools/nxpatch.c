@@ -278,6 +278,12 @@ static void e_str_w(int rt, int rn, uint32_t off) {
 static void e_ldsw(int rt, int rn, uint32_t off) {
     cb32(0xB9800000u | ((off / 4) << 10) | ((uint32_t)rn << 5) | (uint32_t)rt);
 }
+static void e_ldrh(int rt, int rn, uint32_t off) {
+    cb32(0x79400000u | ((off / 2) << 10) | ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+static void e_strh(int rt, int rn, uint32_t off) {
+    cb32(0x79000000u | ((off / 2) << 10) | ((uint32_t)rn << 5) | (uint32_t)rt);
+}
 static void e_ldrb(int rt, int rn, uint32_t off) {
     cb32(0x39400000u | (off << 10) | ((uint32_t)rn << 5) | (uint32_t)rt);
 }
@@ -793,18 +799,6 @@ static int build_console_search(void) {
     size_t c_empty = cb_off; cb32(0);
     e_ldr_x(22, 21, 8);                  /* items */
     size_t c_noitems = cb_off; cb32(0);
-    e_ldr_x(9, 22, 0);
-    size_t c_nofirst = cb_off; cb32(0);
-    e_ldr_w(10, 9, 0x1c);                /* alpha + 1 == 0 -> строка уже есть */
-    e_add_w(10, 10, 1);
-    size_t c_has = cb_off; cb32(0);
-    /* один проход на список */
-    e_ldr_w(8, 19, 0x98);                /* serial */
-    e_str_w(8, 31, 0x48);
-    e_str_w(31, 31, 0x4c);               /* "искали в этом списке" = нет */
-    e_ldr_w(9, 28, 0);
-    e_cmp_r(8, 9);
-    size_t c_same = cb_off; cb32(0);     /* b.eq -> done */
     /* только папки под Roms/ */
     e_mov(0, 20);
     e_adrp(1, s_roms); e_addi(1, 1, (uint32_t)(s_roms & 0xFFF));
@@ -812,9 +806,29 @@ static int build_console_search(void) {
     e_bl(P_STRNCMP);
     size_t c_notroms = cb_off; cb32(0);  /* cbnz w0 -> done */
     e_mov(0, 20); e_bl(P_STRLEN);
-    e_mov(25, 0);                        /* x25: длина пути консоли (callee-saved) */
+    e_mov(25, 0);                        /* x25: длина пути консоли */
     e_cmp_i(25, 12);
     size_t c_short0 = cb_off; cb32(0);   /* b.lt -> done */
+    /* хеш пути консоли — по нему узнаём, к какой консоли относится позиция */
+    e_movi(9, 0);                        /* i */
+    e_movi(10, 0);                       /* hash = 0 */
+    uint64_t c_hloop = cbpc();
+    e_cmp_r(9, 25);
+    size_t c_hdone = cb_off; cb32(0);    /* b.ge -> done */
+    e_ldrb_reg(11, 20, 9);
+    e_add_reg_shift(12, 10, 10, 5);      /* 33*h */
+    e_add_w_reg(10, 12, 11);             /* + c */
+    e_add_w(9, 9, 1);
+    e_b(c_hloop);
+    uint64_t c_hend = cbpc();
+    e_str_w(10, 31, 0x40);
+    fix_bcond_cave(c_hdone, 0xA /*GE*/, c_hend);
+    /* строка уже вставлена? (маркер alpha == -1) */
+    e_ldr_x(9, 22, 0);
+    size_t c_nofirst = cb_off; cb32(0);
+    e_ldr_w(10, 9, 0x1c);
+    e_add_w(10, 10, 1);
+    size_t c_has = cb_off; cb32(0);
     /* ---- перебор истории: самая свежая игра этой консоли ---- */
     e_movi(26, 0);                       /* i */
     uint64_t c_sloop = cbpc();
@@ -861,6 +875,20 @@ static int build_console_search(void) {
     size_t c_np_done = cb_off; cb32(0);  /* b -> done */
     /* ---- нашли: создаём строку из записи списка ---- */
     uint64_t c_found = cbpc();
+    /* восстановить позицию, если эта консоль уже открывалась */
+    e_ldr_w(10, 31, 0x40);
+    e_ldr_w(11, 28, 0);
+    e_cmp_r(10, 11);
+    size_t c_rst_fresh = cb_off; cb32(0);   /* b.ne -> fresh */
+    e_ldrh(24, 28, 4);
+    e_ldrh(25, 28, 6);
+    size_t c_rst_skip = cb_off; cb32(0);    /* b -> after fresh */
+    uint64_t c_rst_fresh_l = cbpc();
+    e_movi(24, 0); e_movi(25, 0);
+    uint64_t c_rst_after = cbpc();
+    fix_bcond_cave(c_rst_fresh, 0x1 /*NE*/, c_rst_fresh_l);
+    {   int64_t d = (int64_t)c_rst_after - (int64_t)(cave_vaddr + c_rst_skip);
+        wr32(cave + c_rst_skip, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
     e_ldr_x(0, 9, 0);
     e_ldr_w(1, 9, 0x18);
     e_ldr_x(2, 9, 8);
@@ -907,7 +935,6 @@ static int build_console_search(void) {
     e_add_w(11, 11, 1);
     e_b(c_aloop);
     uint64_t c_aend = cbpc();
-    e_str_w(31, 19, 0x8c);               /* selected = 0 */
     e_movi(0, 0); e_bl(A_ROWCOUNT);
     e_ldr_x(1, 19, 0x10); e_ldr_w(2, 1, 0);
     e_movi(3, 1);
@@ -915,7 +942,18 @@ static int build_console_search(void) {
     e_csel(0, 0, 3, 0xC);                /* rows = max(rows,1) */
     e_cmp_r(0, 2);
     e_csel(0, 0, 2, 0xD);                /* rows = min(rows,count) */
-    e_stp_w_off(31, 0, 19, 0x90);        /* start = 0, end = rows */
+    /* selected = min(восстановленный, count-1) */
+    e_sub_w(4, 2, 1);
+    e_cmp_r(24, 4); e_csel(24, 24, 4, 0xD);
+    e_str_w(24, 19, 0x8c);
+    /* start = min(восстановленный, count-rows) */
+    e_sub_w_reg(5, 2, 0);
+    e_cmp_r(25, 5); e_csel(25, 25, 5, 0xD);
+    e_str_w(25, 19, 0x90);
+    /* end = min(start+rows, count) */
+    e_add_w_reg(6, 25, 0);
+    e_cmp_r(6, 2); e_csel(6, 6, 2, 0xD);
+    e_str_w(6, 19, 0x94);
     e_movi(9, 1); e_str_w(9, 31, 0x4c);  /* "нашли" */
     e_adrp(0, 0x4d7000ULL); e_movi(1, 1); e_strb(1, 0, 0xc04); /* dirty */
     size_t c_success = cb_off; cb32(0);  /* b -> done */
@@ -923,11 +961,13 @@ static int build_console_search(void) {
     e_mov(0, 27); e_bl(A_ENTRY_FREE);
     size_t c_fail_done = cb_off; cb32(0); /* b -> done */
     uint64_t c_done = cbpc();
-    /* один проход: запомнить serial, если список просмотрен до конца */
-    e_ldr_w(9, 31, 0x4c);
-    size_t c_nomark = cb_off; cb32(0);   /* cbz w9 -> no store */
-    e_ldr_w(10, 31, 0x48);
-    e_str_w(10, 28, 0);
+    /* запомнить позицию для этой консоли */
+    e_ldr_w(9, 31, 0x40);
+    e_str_w(9, 28, 0);
+    e_ldr_w(10, 19, 0x8c);
+    e_strh(10, 28, 4);
+    e_ldr_w(11, 19, 0x90);
+    e_strh(11, 28, 6);
     uint64_t c_epilogue = cbpc();
     e_ldr_x(30, 31, 0x50);
     e_ldp_off(27, 28, 31, 8);
@@ -943,8 +983,7 @@ static int build_console_search(void) {
     fix_cbz_cave(c_empty, c_epilogue, 23);
     fix_cbz64_cave(c_noitems, c_epilogue, 22);
     fix_cbz64_cave(c_nofirst, c_epilogue, 9);
-    fix_cbz_cave(c_has, c_epilogue, 10);
-    fix_bcond_cave(c_same, 0x0 /*EQ*/, c_epilogue);
+    fix_cbz_cave(c_has, c_done, 10);
     {   int64_t d = (int64_t)c_epilogue - (int64_t)(cave_vaddr + c_notroms);
         wr32(cave + c_notroms, 0x35000000u | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5) | 0u); }
     fix_bcond_cave(c_short0, 0xB /*LT*/, c_epilogue);
@@ -972,7 +1011,6 @@ static int build_console_search(void) {
     fix_bcond_cave(c_adone, 0xA /*GE*/, c_aend);
     {   int64_t d = (int64_t)c_done - (int64_t)(cave_vaddr + c_success);
         wr32(cave + c_success, 0x14000000u | (uint32_t)((d >> 2) & 0x3FFFFFF)); }
-    fix_cbz_cave(c_nomark, c_epilogue, 9);
 
     /* хук в начале GameList_handleInput: проверка один раз на Directory */
     cs_handle_hook_va = cave_vaddr + cb_off;

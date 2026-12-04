@@ -14,6 +14,14 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 | :---: | :---: |
 | ![Patcher](images/patch-menu.webp) | ![Main screen](images/main-ui.webp) |
 
+## What's new in 1.2
+
+- The first row of a console list (the recent game with the arrow) no longer
+  resumes by default: **A** starts the game from the beginning, **Y** continues,
+  just like any other game.
+- After quitting a game the list stays on the item you launched it from instead
+  of jumping back to the "Continue" row at the top.
+
 ## What Does This Patch Do
 
 - Boot logo changed.
