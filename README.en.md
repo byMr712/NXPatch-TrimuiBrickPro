@@ -107,6 +107,8 @@ The Tools, Consoles and Collections grids wrap: down on the last row goes to the
 
 ## Installation
 
+The release contains two archives: **`NXPatch_v1.2_for_Trimui_Brick_Pro_RU.zip`** with the Russian translation and **`NXPatch_v1.2_for_Trimui_Brick_Pro_EN.zip`** with the same features but the original English interface. The updater downloads the archive matching the installed build, so install and update the one you already use.
+
 1. Extract the folders from the [downloaded archive](https://github.com/byMr712/NXPatch-TrimuiBrickPro/releases) into the **Tools** folder on the card with NX Redux — next to `PortMaster.pak` you get:
    ```
    NX Redux Patch.pak/   the "Патчер NX Redux" card in Tools
@@ -223,7 +225,7 @@ docs/    technical notes and plans
 images/  screenshots used by the READMEs
 ```
 
-The tools are cross-compiled for `aarch64-linux-musl`; the ready binary `nxpatch` is already inside `port`.
+The tools are cross-compiled for `aarch64-linux-musl`; the ready binary `nxpatch` is already inside `port`. `build.bat` produces both archives (`_RU` and `_EN`) in `builds` and copies them to the Downloads folder.
 
 ## Credits
 

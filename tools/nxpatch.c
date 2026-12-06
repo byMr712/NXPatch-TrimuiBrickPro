@@ -365,6 +365,7 @@ static int fix_grid_wrap(uint8_t *code, uint64_t len, uint64_t taddr) {
 }
 static int allow_relax;
 static int no_cs, no_grid, no_date, no_hint; /* отладочные переключатели фич */
+static int lang_en;                         /* английские строки новых фич */
 
 static void e_ldrb_reg(int rt, int rn, int rm) {
     cb32(0x38600800u | ((uint32_t)rm << 16) | (3u << 13) | ((uint32_t)rn << 5) | (uint32_t)rt);
@@ -405,12 +406,12 @@ static int build_console_search(void) {
     cb_off = cave_len;
     while (cb_off % 8) cave[cb_off++] = 0;
 
-    uint64_t s_label = cs_str(&cs_label_off, "Поиск игр по консоли");
-    uint64_t s_prompt = cs_str(&cs_prompt_off, "Поиск в консоли \x01");
+    uint64_t s_label = cs_str(&cs_label_off, lang_en ? "Search games in console" : "Поиск игр по консоли");
+    uint64_t s_prompt = cs_str(&cs_prompt_off, lang_en ? "Search in console \x01" : "Поиск в консоли \x01");
     uint64_t s_roms = cs_str(&cs_roms_off, "/mnt/SDCARD/Roms/");
     uint64_t s_tmpdir = cs_str(&cs_tmpdir_off, "/tmp/.nxsearch");
-    uint64_t s_title = cs_str(&cs_title_off, "Поиск: %s");
-    uint64_t s_back = cs_str(&cs_back_off, "НАЗАД В ПОИСК");
+    uint64_t s_title = cs_str(&cs_title_off, lang_en ? "Search: %s" : "Поиск: %s");
+    uint64_t s_back = cs_str(&cs_back_off, lang_en ? "BACK TO SEARCH" : "НАЗАД В ПОИСК");
     uint64_t s_cont_prefix = cs_str(&cs_cont_prefix_off, "» ");
     uint64_t s_flag = cs_str(&cs_flag_off, "/tmp/.nxflag");
     uint64_t s_rb = cs_str(&cs_rb_off, "rb");
@@ -1446,7 +1447,7 @@ static int build_kb_tweaks(void) {
     cb_off = cave_len;
     while (cb_off % 8) cave[cb_off++] = 0;
     size_t dummy = 0;
-    s_kbpref = cs_str(&dummy, "Поиск в консоли ");
+    s_kbpref = cs_str(&dummy, lang_en ? "Search in console " : "Поиск в консоли ");
     s_kbl1 = cs_str(&dummy, "L1");
     s_kbr1 = cs_str(&dummy, "R1");
     s_kbempty = cs_str(&dummy, "");
@@ -2063,6 +2064,8 @@ int main(int argc, char **argv) {
     }
     /* --settings-entry: отдельный проход по settings.elf (только пункт меню) */
     int se_mode = !strcmp(argv[3], "--settings-entry");
+    /* --no-strings: не перевод, а только новые фичи (английская сборка) */
+    int features_only = !strcmp(argv[3], "--no-strings");
     const char *disp_file = NULL;
     int se_entry = 0;
     for (int a = 4; a < argc; a++) {
@@ -2073,6 +2076,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[a], "--no-grid")) no_grid = 1;
         else if (!strcmp(argv[a], "--no-date")) no_date = 1;
         else if (!strcmp(argv[a], "--no-hint")) no_hint = 1;
+        else if (!strcmp(argv[a], "--lang") && a + 1 < argc) lang_en = !strcmp(argv[++a], "en");
     }
 
     FILE *f = fopen(argv[1], "rb");
@@ -2216,28 +2220,32 @@ int main(int argc, char **argv) {
     }
 
     /* ---- mapping ---- */
-    FILE *m = fopen(argv[3], "rb");
-    if (!m) die("cannot open mapping");
-    char line[4096];
-    int cap = 512;
-    map = calloc(cap, sizeof(Map));
-    while (fgets(line, sizeof(line), m)) {
-        size_t n = strlen(line);
-        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
-        if (!n || line[0] == '#') continue;
-        char *tab = strchr(line, '\t');
-        if (!tab) continue;
-        *tab = 0;
-        if (mapnum == cap) { cap *= 2; map = realloc(map, cap * sizeof(Map)); }
-        map[mapnum].en = strdup(line);
-        map[mapnum].ru = strdup(tab + 1);
-        unescape(map[mapnum].en);
-        unescape(map[mapnum].ru);
-        map[mapnum].found = 0;
-        mapnum++;
+    if (features_only) {
+        map = calloc(1, sizeof(Map));   /* перевод не нужен, только фичи */
+    } else {
+        FILE *m = fopen(argv[3], "rb");
+        if (!m) die("cannot open mapping");
+        char line[4096];
+        int cap = 512;
+        map = calloc(cap, sizeof(Map));
+        while (fgets(line, sizeof(line), m)) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+            if (!n || line[0] == '#') continue;
+            char *tab = strchr(line, '\t');
+            if (!tab) continue;
+            *tab = 0;
+            if (mapnum == cap) { cap *= 2; map = realloc(map, cap * sizeof(Map)); }
+            map[mapnum].en = strdup(line);
+            map[mapnum].ru = strdup(tab + 1);
+            unescape(map[mapnum].en);
+            unescape(map[mapnum].ru);
+            map[mapnum].found = 0;
+            mapnum++;
+        }
+        fclose(m);
+        if (!mapnum) die("empty mapping");
     }
-    fclose(m);
-    if (!mapnum) die("empty mapping");
     if (disp_file) load_disp(disp_file);
 
     /* ---- cave ---- */

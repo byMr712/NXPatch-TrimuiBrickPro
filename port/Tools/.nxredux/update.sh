@@ -37,6 +37,13 @@ stage() { printf '%s\n' "$1" > "$STAGE_FILE" 2>/dev/null; }
 CUR="$(head -n1 "$PAK/version" 2>/dev/null | tr -d ' \t\r\n')"
 [ -n "$CUR" ] || CUR="0.0"
 
+# Язык сборки: обновлятор качает только свой архив (…_RU.zip или …_EN.zip).
+LANG_CODE="$(head -n1 "$PAK/lang" 2>/dev/null | tr -d ' \t\r\n')"
+case "$LANG_CODE" in
+	en) LANG_UP="EN" ;;
+	*)  LANG_CODE="ru"; LANG_UP="RU" ;;
+esac
+
 fetch() { # $1 = url, $2 = файл
 	rm -f "$2"
 	if [ -x "$WGET" ]; then
@@ -67,9 +74,13 @@ parse_release() {
 	TAG="$(tr ',' '\n' < "$TMP_JSON" | grep -m1 '"tag_name"' | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"//; s/".*//')"
 	VER="$(printf '%s' "$TITLE" | grep -o '[0-9][0-9.]*' | head -n1)"
 	[ -n "$VER" ] || VER="$(printf '%s' "$TAG" | grep -o '[0-9][0-9.]*' | head -n1)"
-	URL="$(tr ',' '\n' < "$TMP_JSON" | grep -m1 '"browser_download_url"' | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//; s/".*//')"
-	DIGEST="$(tr ',' '\n' < "$TMP_JSON" | grep -m1 '"digest"' | sed 's/.*"digest"[[:space:]]*:[[:space:]]*"//; s/".*//; s/^sha256://')"
+	# В релизе лежат два архива. tr '{' '\n' отделяет объекты друг от друга,
+	# чтобы URL и digest брались из одного и того же ассета.
+	ASSET_JSON="$(tr -d '\r\n' < "$TMP_JSON" | tr '{' '\n' | grep -F "_${LANG_UP}.zip" | grep -m1 '"browser_download_url"')"
+	URL="$(printf '%s\n' "$ASSET_JSON" | sed -n 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//p' | sed 's/".*//')"
+	DIGEST="$(printf '%s\n' "$ASSET_JSON" | sed -n 's/.*"digest"[[:space:]]*:[[:space:]]*"sha256://p' | sed 's/".*//')"
 	[ -n "$VER" ] || return 1
+	[ -n "$URL" ] || return 1
 	return 0
 }
 
@@ -109,8 +120,8 @@ fetch_release() {
 		log "$MODE: не удалось разобрать ответ GitHub"
 		return 1
 	fi
-	log "$MODE: последний релиз «$TITLE» ($TAG), версия $VER"
-	[ -n "$URL" ] || { log "$MODE: в релизе нет zip-ассета"; return 1; }
+	log "$MODE: последний релиз «$TITLE» ($TAG), версия $VER, сборка $LANG_CODE"
+	[ -n "$URL" ] || { log "$MODE: в релизе нет архива для сборки $LANG_CODE"; return 1; }
 	return 0
 }
 

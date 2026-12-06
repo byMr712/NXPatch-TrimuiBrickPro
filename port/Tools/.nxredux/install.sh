@@ -23,6 +23,10 @@ CFG="$SD/.userdata/shared/minuisettings.txt"
 
 PATCH_VER="NXRedux-v2.5.1"
 
+# Язык сборки: ru — с переводом, en — только фичи на английском.
+LANG_CODE="$(head -n1 "$PAK/lang" 2>/dev/null | tr -d ' \t\r\n')"
+[ "$LANG_CODE" = "en" ] || LANG_CODE="ru"
+
 # --- переезд со старой установки «через Порты» ---
 OLDPAK="$SD/Roms/Ports (PORTS)/.ports/nxredux-mr712"
 if [ -d "$OLDPAK" ] && [ "$OLDPAK" != "$PAK" ]; then
@@ -156,59 +160,89 @@ elif ! grep -q 'Mr712RU' "$BIN" 2>/dev/null; then
 	cp "$BIN" "$PAK/nextui.elf.before" 2>> "$LOG" && log "nextui.elf: копия официального файла обновлена"
 fi
 if [ -f "$base" ]; then
-	if patch_into "$base" "$PAK/nextui.tsv" /tmp/nx_nextui.elf --relax; then
-		cp /tmp/nx_nextui.elf "$BIN" && sync && log "nextui.elf пропатчен на лету"
-		rm -f /tmp/nx_nextui.elf
-	else
+	if [ "$LANG_CODE" = "en" ]; then
+		"$PATCHER" "$base" /tmp/nx_nextui.elf --no-strings --lang en >> "$LOG" 2>&1
 		rc=$?
-		if [ "$rc" = "2" ]; then log "nextui.elf уже пропатчен"; else log "ОШИБКА: nxpatch nextui rc=$rc"; fi
+	else
+		patch_into "$base" "$PAK/nextui.tsv" /tmp/nx_nextui.elf --relax
+		rc=$?
+	fi
+	if [ "$rc" = "0" ]; then
+		cp /tmp/nx_nextui.elf "$BIN" && sync && log "nextui.elf пропатчен на лету ($LANG_CODE)"
+		rm -f /tmp/nx_nextui.elf
+	elif [ "$rc" = "2" ]; then
+		log "nextui.elf уже пропатчен"
+	else
+		log "ОШИБКА: nxpatch nextui rc=$rc"
 	fi
 fi
 
-# --- settings.elf: только перевод (пункта «NX Redux Patch» здесь нет) ---
-# settings собирается заново из официальной копии settings.elf.before,
-# поэтому строка патчера из старых установок тоже уходит.
-if [ -f "$SETELF" ]; then
-	if grep -q 'Mr712RU' "$SETELF" 2>/dev/null || grep -q 'Mr712MENU' "$SETELF" 2>/dev/null; then
-		sbase="$PAK/settings.elf.before"
-		[ -f "$sbase" ] || sbase="$SETELF"
-	else
-		sbase="$SETELF"
-		if [ ! -f "$PAK/settings.elf.before" ] || [ "$(md5of "$sbase")" != "$(md5of "$PAK/settings.elf.before")" ]; then
-			cp "$SETELF" "$PAK/settings.elf.before" 2>> "$LOG" && log "settings.elf: копия официального файла обновлена"
-		fi
-	fi
-	if patch_into "$sbase" "$PAK/settings.tsv" /tmp/nx_settings.elf "--relax"; then
-		if cp /tmp/nx_settings.elf "$SETELF.new" && mv -f "$SETELF.new" "$SETELF"; then
-			sync
-			log "settings.elf пропатчен (перевод)"
+# --- settings.elf: перевод только в русской сборке ---
+if [ "$LANG_CODE" = "ru" ]; then
+	# settings собирается заново из официальной копии settings.elf.before,
+	# поэтому строка патчера из старых установок тоже уходит.
+	if [ -f "$SETELF" ]; then
+		if grep -q 'Mr712RU' "$SETELF" 2>/dev/null || grep -q 'Mr712MENU' "$SETELF" 2>/dev/null; then
+			sbase="$PAK/settings.elf.before"
+			[ -f "$sbase" ] || sbase="$SETELF"
 		else
-			log "ОШИБКА: не удалось записать settings.elf"
+			sbase="$SETELF"
+			if [ ! -f "$PAK/settings.elf.before" ] || [ "$(md5of "$sbase")" != "$(md5of "$PAK/settings.elf.before")" ]; then
+				cp "$SETELF" "$PAK/settings.elf.before" 2>> "$LOG" && log "settings.elf: копия официального файла обновлена"
+			fi
 		fi
-		rm -f /tmp/nx_settings.elf "$SETELF.new"
+		if patch_into "$sbase" "$PAK/settings.tsv" /tmp/nx_settings.elf "--relax"; then
+			if cp /tmp/nx_settings.elf "$SETELF.new" && mv -f "$SETELF.new" "$SETELF"; then
+				sync
+				log "settings.elf пропатчен (перевод)"
+			else
+				log "ОШИБКА: не удалось записать settings.elf"
+			fi
+			rm -f /tmp/nx_settings.elf "$SETELF.new"
+		else
+			rc=$?
+			if [ "$rc" = "2" ]; then log "settings.elf уже пропатчен"; else log "ОШИБКА: nxpatch settings rc=$rc"; fi
+		fi
 	else
-		rc=$?
-		if [ "$rc" = "2" ]; then log "settings.elf уже пропатчен"; else log "ОШИБКА: nxpatch settings rc=$rc"; fi
+		log "settings.elf не найден — перевод настроек пропущен"
 	fi
 else
-	log "settings.elf не найден — перевод настроек пропущен"
+	# английская сборка: если до неё стоял русский перевод, возвращаем оригинал
+	if [ -f "$SETELF" ] && grep -q 'Mr712RU' "$SETELF" 2>/dev/null && [ -f "$PAK/settings.elf.before" ]; then
+		if cp "$PAK/settings.elf.before" "$SETELF.new" && mv -f "$SETELF.new" "$SETELF"; then
+			sync
+			log "settings.elf: возвращён оригинал (английская сборка)"
+		fi
+		rm -f "$SETELF.new"
+	fi
 fi
 
-# --- minarch.elf (внутриигровое меню всех эмуляторов) ---
-if [ -f "$MINARCH" ] && [ -f "$PAK/minarch.tsv" ]; then
-	# основа: официальная копия, если файл уже пропатчен (пересборка новым патчером)
-	mb="$MINARCH"
-	if grep -q 'Mr712RU' "$MINARCH" 2>/dev/null && [ -f "$PAK/minarch.elf.before" ]; then
-		mb="$PAK/minarch.elf.before"
-	elif ! grep -q 'Mr712RU' "$MINARCH" 2>/dev/null; then
-		cp "$MINARCH" "$PAK/minarch.elf.before" 2>> "$LOG" && log "minarch.elf: копия официального файла обновлена"
+# --- minarch.elf: перевод внутриигрового меню только в русской сборке ---
+if [ "$LANG_CODE" = "ru" ]; then
+	if [ -f "$MINARCH" ] && [ -f "$PAK/minarch.tsv" ]; then
+		# основа: официальная копия, если файл уже пропатчен (пересборка новым патчером)
+		mb="$MINARCH"
+		if grep -q 'Mr712RU' "$MINARCH" 2>/dev/null && [ -f "$PAK/minarch.elf.before" ]; then
+			mb="$PAK/minarch.elf.before"
+		elif ! grep -q 'Mr712RU' "$MINARCH" 2>/dev/null; then
+			cp "$MINARCH" "$PAK/minarch.elf.before" 2>> "$LOG" && log "minarch.elf: копия официального файла обновлена"
+		fi
+		if "$PATCHER" "$mb" /tmp/nx_minarch.elf "$PAK/minarch.tsv" --relax --minarch-display "$PAK/minarch_display.tsv" >> "$LOG" 2>&1; then
+			cp /tmp/nx_minarch.elf "$MINARCH" && sync && log "minarch.elf пропатчен на лету"
+			rm -f /tmp/nx_minarch.elf
+		else
+			rc=$?
+			if [ "$rc" = "2" ]; then log "minarch.elf уже пропатчен"; else log "ОШИБКА: nxpatch minarch rc=$rc"; fi
+		fi
 	fi
-	if "$PATCHER" "$mb" /tmp/nx_minarch.elf "$PAK/minarch.tsv" --relax --minarch-display "$PAK/minarch_display.tsv" >> "$LOG" 2>&1; then
-		cp /tmp/nx_minarch.elf "$MINARCH" && sync && log "minarch.elf пропатчен на лету"
-		rm -f /tmp/nx_minarch.elf
-	else
-		rc=$?
-		if [ "$rc" = "2" ]; then log "minarch.elf уже пропатчен"; else log "ОШИБКА: nxpatch minarch rc=$rc"; fi
+else
+	# английская сборка: возвращаем оригинальное меню, если стоял перевод
+	if [ -f "$MINARCH" ] && grep -q 'Mr712RU' "$MINARCH" 2>/dev/null && [ -f "$PAK/minarch.elf.before" ]; then
+		if cp "$PAK/minarch.elf.before" "$MINARCH.new" && mv -f "$MINARCH.new" "$MINARCH"; then
+			sync
+			log "minarch.elf: возвращён оригинал (английская сборка)"
+		fi
+		rm -f "$MINARCH.new"
 	fi
 fi
 

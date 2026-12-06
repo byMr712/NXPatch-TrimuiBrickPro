@@ -1,0 +1,1 @@
+Extract the folders from this archive into the "Tools" folder on your SD card with NX Redux installed. The patcher starts from the "NX Redux Patcher" card in Tools. This is the English build: all patch features, original English interface, no Russian translation.

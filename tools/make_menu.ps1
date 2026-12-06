@@ -1,14 +1,16 @@
 ﻿param(
     [string]$Ver = '1.2',
+    [ValidateSet('ru', 'en')]
+    [string]$Lang = 'ru',
     [string]$FontPath = (Join-Path $PSScriptRoot 'font1.ttf'),
     [string]$OutDir = (Join-Path $PSScriptRoot '..\port\Tools\.nxredux')
 )
 
 # Генератор картинок патчера: menu0..3.bmp (подсказки A/B) и menu0b..3b.bmp (B/A),
-# плюс экраны обновления: badver*, updcheck, updoffer*, updnone, upddl, upddone*, upderr*.
+# плюс экраны обновления: badver*, updcheck, updoffer*, updnone, updstage*, upderr*.
 # Рисует ровно то, что показывает mr712menu: заголовок, пункты, описание и подсказки.
-# Шрифт не входит в репозиторий: положите рядом font1.ttf (тот, которым собраны
-# текущие картинки) или передайте -FontPath. Размер картинок 1024x768, 24 бита.
+# Язык задаётся -Lang ru|en; шрифт не входит в репозиторий: положите рядом
+# font1.ttf или передайте -FontPath. Размер картинок 1024x768, 24 бита.
 
 Add-Type -AssemblyName System.Drawing
 
@@ -43,16 +45,80 @@ $rowBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(2
 $bar   = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(230, 234, 236))
 $rule  = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(34, 255, 255, 255), 1)
 
-$items = @(
-    @('Установка патча',      'Добавит русский язык, изменит логотип загрузки, меню инструментов и другие изменения'),
-    @('Удаление патча',       'Вернёт вашу прошивку к обычной версии NX Redux'),
-    @('Проверить обновления', 'Проверит последний релиз патча на GitHub и предложит обновиться'),
-    @('Выйти',                'Вернуться в меню, ничего не меняя')
-)
+if ($Lang -eq 'en') {
+    $T = @{
+        verLabel = "Patch version $Ver"
+        items = @(
+            @('Install patch',       'Applies all patch features: console search, Continue row, in-game menu and more'),
+            @('Remove patch',        'Restores your firmware to the stock NX Redux version'),
+            @('Check for updates',   'Checks the latest patch release on GitHub and offers to update'),
+            @('Exit',                'Return to the menu without changing anything')
+        )
+        selWord = 'SELECT'; backWord = 'BACK'; cancelWord = 'CANCEL'
+        dlgFooter = 'A — SELECT      B — CANCEL'
+        badverTitle = 'Patch does not match this firmware'
+        badverMsg = 'This patch version is for NX Redux 2.5.1, but the console runs a different firmware. Check for patch updates — a newer version may already support your firmware.'
+        checkTitle = 'Checking for updates'
+        checkBtn = 'Check for updates'
+        checkMsg = 'Looking up the latest release on GitHub. This may take a few seconds.'
+        offerTitle = 'Update available'
+        offerMsg = 'A new patch release is available on GitHub. Download and install it — the patch is applied right away.'
+        dlBtn = 'Download and install'
+        cancelBtn = 'Cancel'
+        noneTitle = 'No new versions'
+        noneMsg = 'You already have the latest patch version. When a new one is released, it will appear here.'
+        stageTitle = 'Patch update'
+        stageMsg1 = 'Downloading the archive…'
+        stageMsg2 = 'Verifying integrity…'
+        stageMsg3 = 'Extracting the archive…'
+        stageMsg4 = 'Installing files…'
+        stageMsg5 = 'Done'
+        stageWord = 'Step'; stageOf = 'of'
+        noPower = 'Do not turn off the console.'
+        wait = 'PLEASE WAIT…'
+        errTitle = 'Update failed'
+        errMsg = 'Check your internet connection and try again. The patch on the card was not changed.'
+        retryBtn = 'Retry'
+    }
+} else {
+    $T = @{
+        verLabel = "Версия патча $Ver"
+        items = @(
+            @('Установка патча',      'Добавит русский язык, изменит логотип загрузки, меню инструментов и другие изменения'),
+            @('Удаление патча',       'Вернёт вашу прошивку к обычной версии NX Redux'),
+            @('Проверить обновления', 'Проверит последний релиз патча на GitHub и предложит обновиться'),
+            @('Выйти',                'Вернуться в меню, ничего не меняя')
+        )
+        selWord = 'ВЫБРАТЬ'; backWord = 'НАЗАД'; cancelWord = 'ОТМЕНА'
+        dlgFooter = 'A — ВЫБРАТЬ      B — ОТМЕНА'
+        badverTitle = 'Патч не подходит для этой прошивки'
+        badverMsg = 'Эта версия патча рассчитана на NX Redux 2.5.1, а на консоли установлена другая прошивка. Проверьте обновления патча — возможно, новая версия уже поддерживает вашу прошивку.'
+        checkTitle = 'Проверка обновлений'
+        checkBtn = 'Проверить обновления'
+        checkMsg = 'Смотрю последний релиз на GitHub. Это может занять несколько секунд.'
+        offerTitle = 'Доступно обновление'
+        offerMsg = 'На GitHub вышел новый релиз патча. Скачайте и установите его — патч применится сразу.'
+        dlBtn = 'Скачать и установить'
+        cancelBtn = 'Отмена'
+        noneTitle = 'Новых версий нет'
+        noneMsg = 'У вас уже последняя версия патча. Когда выйдет новая, она появится здесь.'
+        stageTitle = 'Обновление патча'
+        stageMsg1 = 'Скачивание архива…'
+        stageMsg2 = 'Проверка целостности…'
+        stageMsg3 = 'Распаковка архива…'
+        stageMsg4 = 'Установка файлов…'
+        stageMsg5 = 'Готово'
+        stageWord = 'Этап'; stageOf = 'из'
+        noPower = 'Не выключайте консоль.'
+        wait = 'ПОДОЖДИТЕ…'
+        errTitle = 'Не удалось обновиться'
+        errMsg = 'Проверьте подключение к интернету и попробуйте ещё раз. Патч на карте не изменён.'
+        retryBtn = 'Повторить'
+    }
+}
 
-# Подпись версии считаем ОДИН раз: $Ver и $ver в PowerShell — одна и та же
-# переменная (регистр не важен), и строка копилась бы с каждой итерацией.
-$verLabel = "Версия патча $Ver"
+$items = $T.items
+$verLabel = $T.verLabel
 
 function Wrap($text, $font, $maxW) {
     $words = $text -split ' '
@@ -117,7 +183,7 @@ foreach ($set in @(@('', 'A', 'B'), @('b', 'B', 'A'))) {
             $yy += 42
         }
 
-        Draw-Footer "$conf — ВЫБРАТЬ      $back — НАЗАД"
+        Draw-Footer "$conf — $($T.selWord)      $back — $($T.backWord)"
         Save-Frame $bmp "menu${s}${suffix}.bmp"
     }
 }
@@ -125,36 +191,31 @@ foreach ($set in @(@('', 'A', 'B'), @('b', 'B', 'A'))) {
 # --- экраны обновления ---
 # name, title, message, buttons, footer; для 2 кнопок рисуется по файлу на выбор.
 $dialogs = @(
-    @{ name='badver';   title='Патч не подходит для этой прошивки';
-       msg='Эта версия патча рассчитана на NX Redux 2.5.1, а на консоли установлена другая прошивка. Проверьте обновления патча — возможно, новая версия уже поддерживает вашу прошивку.';
-       buttons=@('Проверить обновления', 'Отмена'); footer='A — ВЫБРАТЬ      B — ОТМЕНА' },
-    @{ name='updcheck'; title='Проверка обновлений';
-       msg='Смотрю последний релиз на GitHub. Это может занять несколько секунд.';
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='updoffer'; title='Доступно обновление';
-       msg='На GitHub вышел новый релиз патча. Скачайте и установите его — патч применится сразу.';
-       buttons=@('Скачать и установить', 'Отмена'); footer='A — ВЫБРАТЬ      B — ОТМЕНА' },
-    @{ name='updnone';  title='Новых версий нет';
-       msg='У вас уже последняя версия патча. Когда выйдет новая, она появится здесь.';
-       buttons=@('Отмена'); footer='A — ВЫБРАТЬ      B — ОТМЕНА' },
-    @{ name='updstage1'; title='Обновление патча';
-       msg='Скачивание архива…'; bar='[=>          ]'; stage=1;
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='updstage2'; title='Обновление патча';
-       msg='Проверка целостности…'; bar='[===>        ]'; stage=2;
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='updstage3'; title='Обновление патча';
-       msg='Распаковка архива…'; bar='[======>     ]'; stage=3;
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='updstage4'; title='Обновление патча';
-       msg='Установка файлов…'; bar='[=========>  ]'; stage=4;
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='updstage5'; title='Обновление патча';
-       msg='Готово'; bar='[============]'; stage=5;
-       buttons=@(); footer='ПОДОЖДИТЕ…' },
-    @{ name='upderr';   title='Не удалось обновиться';
-       msg='Проверьте подключение к интернету и попробуйте ещё раз. Патч на карте не изменён.';
-       buttons=@('Повторить', 'Отмена'); footer='A — ВЫБРАТЬ      B — ОТМЕНА' }
+    @{ name='badver';   title=$T.badverTitle; msg=$T.badverMsg;
+       buttons=@($T.checkBtn, $T.cancelBtn); footer=$T.dlgFooter },
+    @{ name='updcheck'; title=$T.checkTitle; msg=$T.checkMsg;
+       buttons=@(); footer=$T.wait },
+    @{ name='updoffer'; title=$T.offerTitle; msg=$T.offerMsg;
+       buttons=@($T.dlBtn, $T.cancelBtn); footer=$T.dlgFooter },
+    @{ name='updnone';  title=$T.noneTitle; msg=$T.noneMsg;
+       buttons=@($T.cancelBtn); footer=$T.dlgFooter },
+    @{ name='updstage1'; title=$T.stageTitle;
+       msg=$T.stageMsg1; bar='[=>          ]'; stage=1;
+       buttons=@(); footer=$T.wait },
+    @{ name='updstage2'; title=$T.stageTitle;
+       msg=$T.stageMsg2; bar='[===>        ]'; stage=2;
+       buttons=@(); footer=$T.wait },
+    @{ name='updstage3'; title=$T.stageTitle;
+       msg=$T.stageMsg3; bar='[======>     ]'; stage=3;
+       buttons=@(); footer=$T.wait },
+    @{ name='updstage4'; title=$T.stageTitle;
+       msg=$T.stageMsg4; bar='[=========>  ]'; stage=4;
+       buttons=@(); footer=$T.wait },
+    @{ name='updstage5'; title=$T.stageTitle;
+       msg=$T.stageMsg5; bar='[============]'; stage=5;
+       buttons=@(); footer=$T.wait },
+    @{ name='upderr';   title=$T.errTitle; msg=$T.errMsg;
+       buttons=@($T.retryBtn, $T.cancelBtn); footer=$T.dlgFooter }
 )
 
 foreach ($d in $dialogs) {
@@ -174,8 +235,8 @@ foreach ($d in $dialogs) {
 
         if ($d.bar) {
             $g.DrawString($d.bar, $fBar, $white, 60, 295)
-            $g.DrawString("Этап $($d.stage) из 5", $fDesc, $grey, 60, 395)
-            $g.DrawString('Не выключайте консоль.', $fFoot, $dim, 60, 455)
+            $g.DrawString("$($T.stageWord) $($d.stage) $($T.stageOf) 5", $fDesc, $grey, 60, 395)
+            $g.DrawString($T.noPower, $fFoot, $dim, 60, 455)
         }
 
         $y = 520
