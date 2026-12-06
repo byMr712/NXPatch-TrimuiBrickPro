@@ -175,10 +175,21 @@ fi
 
 # Копируем поверх, но каждый файл сначала удаляем: так работающий сейчас
 # update.sh (и mr712menu) продолжают читаться из старого inode и не ломаются.
+# version кладём последней: если обновление прервётся, версия останется старой
+# и патчер снова предложит обновиться.
+mv "$STG/.nxredux/version" "$STG/version.last" 2>/dev/null
 if ! copy_tree "$STG/.nxredux" "$PAK"; then
 	log "install: ошибка копирования .nxredux"
 	rm -rf "$STG" "$TMP_ZIP"
 	exit 2
+fi
+if [ -f "$STG/version.last" ]; then
+	rm -f "$PAK/version"
+	cp "$STG/version.last" "$PAK/version" || {
+		log "install: не удалось записать version"
+		rm -rf "$STG" "$TMP_ZIP"
+		exit 2
+	}
 fi
 
 PAKDIR="$SD/Tools/NX Redux Patch.pak"
