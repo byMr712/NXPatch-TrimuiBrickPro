@@ -538,6 +538,9 @@ int main(int argc, char **argv) {
     if (argc > argi + 2) cancel_btn = atoi(argv[argi + 2]);
     if (argc > argi + 3 && argv[argi + 3][0] == 'b') suffix = "b";
 
+    if (!mismatch_mode && !update_mode)
+        start_startup_check();
+
     if (SDL_Init(INIT_VIDEO | INIT_JOY) != 0) {
         fprintf(stderr, "menu: SDL_Init: %s\n", SDL_GetError());
         return 2;
@@ -599,8 +602,32 @@ int main(int argc, char **argv) {
         return r;
     }
 
-    show_page(PG_MAIN, 0);
-    start_startup_check();
+    /* Даём тихой проверке секунду: если обновление есть, показываем окно
+     * сразу, без мелькания меню. Если нет — просто меню. */
+    int found = 0;
+    uint32_t deadline = SDL_GetTicks() + 1000;
+    while (SDL_GetTicks() < deadline) {
+        if (poll_startup_check()) {
+            found = 1;
+            break;
+        }
+        SDL_Delay(25);
+    }
+
+    if (found && load_dialogs()) {
+        drain_events();
+        SDL_Delay(100);
+        int r = update_flow(0, PG_OFFER);
+        held = 0;
+        if (r == 10)
+            run_action(0);
+        else if (r == 20)
+            quit_now();
+        else
+            show_page(PG_MAIN, 0);
+    } else {
+        show_page(PG_MAIN, 0);
+    }
 
     Ev ev;
     while (1) {
