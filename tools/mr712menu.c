@@ -16,6 +16,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 
@@ -75,8 +77,7 @@ enum {
     PG_CHECK,
     PG_OFFER,
     PG_NONE,
-    PG_DL,
-    PG_DONE,
+    PG_PROGRESS,
     PG_ERR
 };
 
@@ -86,15 +87,19 @@ static const char *suffix = "";
 static const char *g_dir = ".";
 static SDL_Surface *img[NITEMS];
 static SDL_Surface *msg[3];
-static SDL_Surface *badver[2], *offer[2], *done[2], *err[2];
-static SDL_Surface *scr_check, *scr_none, *scr_dl;
+static SDL_Surface *badver[2], *offer[2], *err[2];
+static SDL_Surface *scr_check, *scr_none;
+static SDL_Surface *stage_img[5];
+static int progress_stage = 1;
 static int dialogs_loaded = 0;
 static SDL_Window *win;
+static pid_t startup_check_pid = 0;
 
 static int held = 0;            /* -1 вверх, +1 вниз */
 static uint32_t next_repeat = 0;
 
 static int load_dialogs(void);
+static void cancel_startup_check(void);
 
 static void show(SDL_Surface *s) {
     SDL_UpperBlit(s, NULL, SDL_GetWindowSurface(win), NULL);
@@ -117,8 +122,7 @@ static SDL_Surface *page_image(int page, int sel) {
     case PG_CHECK:  return scr_check;
     case PG_OFFER:  return offer[sel & 1];
     case PG_NONE:   return scr_none;
-    case PG_DL:     return scr_dl;
-    case PG_DONE:   return done[sel & 1];
+    case PG_PROGRESS: return stage_img[(progress_stage - 1) % 5];
     case PG_ERR:    return err[sel & 1];
     }
     return img[index_];
@@ -128,7 +132,6 @@ static int page_count(int page) {
     switch (page) {
     case PG_BADVER:
     case PG_OFFER:
-    case PG_DONE:
     case PG_ERR:
         return 2;
     default:
@@ -141,6 +144,7 @@ static void show_page(int page, int sel) {
 }
 
 static void quit_now(void) {
+    cancel_startup_check();
     SDL_Quit();
     _exit(0);
 }
@@ -149,6 +153,53 @@ static void drain_events(void) {
     Ev ev;
     while (SDL_PollEvent(&ev)) {
     }
+}
+
+static void cancel_startup_check(void) {
+    if (startup_check_pid > 0) {
+        kill(startup_check_pid, SIGTERM);
+        waitpid(startup_check_pid, NULL, 0);
+        startup_check_pid = 0;
+    }
+}
+
+/* Тихая проверка обновлений при запуске: меню показываем сразу. */
+static void start_startup_check(void) {
+    if (startup_check_pid > 0)
+        return;
+    char path[600];
+    snprintf(path, sizeof(path), "%s/update.sh", g_dir);
+    if (access(path, R_OK) != 0)
+        return;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int fd = open("/dev/null", O_WRONLY);
+        if (fd >= 0) {
+            dup2(fd, 1);
+            dup2(fd, 2);
+            if (fd > 2)
+                close(fd);
+        }
+        execl("/bin/sh", "sh", path, "check", (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0)
+        startup_check_pid = pid;
+}
+
+/* 1 — найдено обновление; 0 — нет, ещё идёт или ошибка. */
+static int poll_startup_check(void) {
+    if (startup_check_pid <= 0)
+        return 0;
+    int st = 0;
+    pid_t r = waitpid(startup_check_pid, &st, WNOHANG);
+    if (r == startup_check_pid) {
+        startup_check_pid = 0;
+        return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    }
+    if (r < 0 && errno != EINTR)
+        startup_check_pid = 0;
+    return 0;
 }
 
 static int run_script(const char *script, const char *arg) {
@@ -185,18 +236,66 @@ static int check_updates(void) {
     return PG_ERR;
 }
 
-/* update.sh install: 0 — обновлено, иначе ошибка */
+static int read_stage(void) {
+    FILE *f = fopen("/tmp/nx_update_stage", "r");
+    if (!f)
+        return 0;
+    int s = 0;
+    if (fscanf(f, "%d", &s) != 1)
+        s = 0;
+    fclose(f);
+    return s;
+}
+
+static void show_stage(int s) {
+    if (s < 1)
+        s = 1;
+    if (s > 5)
+        s = 5;
+    progress_stage = s;
+    show_page(PG_PROGRESS, 0);
+}
+
+/* update.sh install: 1 — обновлено (ставить патч), 0 — ошибка */
 static int install_update(void) {
-    show_page(PG_DL, 0);
-    int rc = run_script("update.sh", "install");
+    unlink("/tmp/nx_update_stage");
+    progress_stage = 1;
+    show_page(PG_PROGRESS, 0);
+
+    char path[600];
+    snprintf(path, sizeof(path), "%s/update.sh", g_dir);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", path, "install", (char *)NULL);
+        _exit(127);
+    }
+    if (pid < 0)
+        return 0;
+
+    int st = 0;
+    int shown = 1;
+    for (;;) {
+        int s = read_stage();
+        if (s >= 1 && s <= 5 && s != shown) {
+            shown = s;
+            show_stage(s);
+        }
+        pid_t r = waitpid(pid, &st, WNOHANG);
+        if (r == pid)
+            break;
+        if (r < 0 && errno != EINTR)
+            break;
+        SDL_Delay(150);
+    }
+
     held = 0;
     drain_events();
-    SDL_Delay(200);
-    if (rc == 0)
-        return PG_DONE;
-    if (rc == 1)
-        return PG_NONE;
-    return PG_ERR;
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+        show_stage(5);
+        SDL_Delay(500);
+        return 1;
+    }
+    return 0;
 }
 
 /*
@@ -205,12 +304,14 @@ static int install_update(void) {
  * from_mismatch = 0: начинаем сразу с проверки, «Назад» возвращает в меню.
  * Возврат: 0 — назад, 10 — установить патч, 20 — выйти из патчера.
  */
-static int update_flow(int from_mismatch) {
-    int page = from_mismatch ? PG_BADVER : PG_CHECK;
+static int update_flow(int from_mismatch, int initial_page) {
+    int page = initial_page;
     int sel = 0;
     int last_was_install = 0;   /* что повторять на экране ошибки */
 
-    if (!from_mismatch)
+    if (!page)
+        page = from_mismatch ? PG_BADVER : PG_CHECK;
+    if (!initial_page && !from_mismatch)
         page = check_updates();
     show_page(page, sel);
 
@@ -291,51 +392,37 @@ static int update_flow(int from_mismatch) {
                     sel = 0;
                     show_page(page, sel);
                 } else {
-                    return 20;
+                    return 0;
                 }
             } else if (page == PG_OFFER) {
                 if (key_conf && sel == 0) {
                     last_was_install = 1;
-                    page = install_update();
-                    sel = 0;
-                    show_page(page, sel);
-                } else if (from_mismatch) {
-                    page = PG_BADVER;
+                    if (install_update())
+                        return 10;
+                    page = PG_ERR;
                     sel = 0;
                     show_page(page, sel);
                 } else {
                     return 0;
                 }
             } else if (page == PG_NONE) {
-                if (from_mismatch) {
-                    page = PG_BADVER;
-                    sel = 0;
-                    show_page(page, sel);
-                } else {
-                    return 0;
-                }
-            } else if (page == PG_DONE) {
-                if (key_conf && sel == 0)
-                    return 10;
-                return 20;
+                return 0;
             } else if (page == PG_ERR) {
                 if (key_conf && sel == 0) {
                     if (last_was_install) {
-                        page = install_update();
+                        if (install_update())
+                            return 10;
+                        page = PG_ERR;
                     } else {
                         page = check_updates();
                     }
-                    sel = 0;
-                    show_page(page, sel);
-                } else if (from_mismatch) {
-                    page = PG_BADVER;
                     sel = 0;
                     show_page(page, sel);
                 } else {
                     return 0;
                 }
             }
-            /* PG_CHECK и PG_DL ввода не принимают */
+            /* PG_CHECK и PG_PROGRESS ввода не принимают */
 
             drain_events();
         }
@@ -360,6 +447,7 @@ static void move_menu(int dir) {
 }
 
 static void run_action(int idx) {
+    cancel_startup_check();
     if (idx == 3) {
         show(msg[2]);
         SDL_Delay(600);
@@ -371,7 +459,7 @@ static void run_action(int idx) {
             show_page(PG_MAIN, 0);
             return;
         }
-        int r = update_flow(0);
+        int r = update_flow(0, 0);
         held = 0;
         if (r == 10)
             run_action(0);
@@ -389,11 +477,18 @@ static void run_action(int idx) {
         execl("/bin/sh", "sh", cmd, (char *)NULL);
         _exit(127);
     }
+    int st = 0;
     for (;;) {
         SDL_Delay(100);
-        int st;
         if (waitpid(pid, &st, WNOHANG) == pid)
             break;
+    }
+    /* install/remove с кодом 0 не перезагрузились — значит, пользователь
+     * отменил установку. Возвращаемся в меню, а не выходим из патчера. */
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+        held = 0;
+        show_page(PG_MAIN, 0);
+        return;
     }
     SDL_Delay(2000);
     quit_now();
@@ -406,19 +501,21 @@ static int load_dialogs(void) {
     for (int i = 0; i < 2; i++) {
         snprintf(name, sizeof(name), "badver%d.bmp", i);
         badver[i] = load_bmp(name);
-        snprintf(name, sizeof(name), "updoffer%d.bmp", i);
-        offer[i] = load_bmp(name);
-        snprintf(name, sizeof(name), "upddone%d.bmp", i);
-        done[i] = load_bmp(name);
         snprintf(name, sizeof(name), "upderr%d.bmp", i);
         err[i] = load_bmp(name);
     }
+    offer[0] = load_bmp("updoffer0.bmp");
+    offer[1] = load_bmp("updoffer1.bmp");
+    for (int i = 0; i < 5; i++) {
+        snprintf(name, sizeof(name), "updstage%d.bmp", i + 1);
+        stage_img[i] = load_bmp(name);
+    }
     scr_check = load_bmp("updcheck.bmp");
     scr_none = load_bmp("updnone0.bmp");
-    scr_dl = load_bmp("upddl.bmp");
     if (!(badver[0] && badver[1] && offer[0] && offer[1] &&
-          done[0] && done[1] && err[0] && err[1] &&
-          scr_check && scr_none && scr_dl))
+          err[0] && err[1] && scr_check && scr_none &&
+          stage_img[0] && stage_img[1] && stage_img[2] &&
+          stage_img[3] && stage_img[4]))
         return 0;
     dialogs_loaded = 1;
     return 1;
@@ -497,15 +594,31 @@ int main(int argc, char **argv) {
             SDL_NumJoysticks(), confirm_btn, cancel_btn, suffix[0] ? suffix : "a");
 
     if (mismatch_mode || update_mode) {
-        int r = update_flow(mismatch_mode);
+        int r = update_flow(mismatch_mode, 0);
         SDL_Quit();
         return r;
     }
 
     show_page(PG_MAIN, 0);
+    start_startup_check();
 
     Ev ev;
     while (1) {
+        if (poll_startup_check()) {
+            if (load_dialogs()) {
+                drain_events();
+                SDL_Delay(200);
+                int r = update_flow(0, PG_OFFER);
+                held = 0;
+                if (r == 10)
+                    run_action(0);
+                else if (r == 20)
+                    quit_now();
+                else
+                    show_page(PG_MAIN, 0);
+            }
+        }
+
         while (SDL_PollEvent(&ev)) {
             if (ev.type == EV_QUIT)
                 quit_now();

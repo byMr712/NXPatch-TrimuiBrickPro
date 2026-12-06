@@ -18,12 +18,18 @@ TMP_JSON="/tmp/nx_patch_release.json"
 TMP_ZIP="$SD/.nxpatch_update.zip"
 STG="$SD/Tools/.nxupdate"
 MODE="${1:-check}"
+# Тихая проверка при запуске не должна задерживать меню: 8 секунд вместо 25.
+if [ "$MODE" = "check" ]; then TIMEOUT=8; else TIMEOUT=25; fi
 
 WGET="$SHARED/wget"
 SEVEN="$SHARED/7zzs.aarch64"
 CA_HELPER="$SHARED/nx_ca_bundle.sh"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') update: $*" >> "$LOG"; }
+
+# Этап для экрана прогресса в mr712menu (1..5).
+STAGE_FILE="/tmp/nx_update_stage"
+stage() { printf '%s\n' "$1" > "$STAGE_FILE" 2>/dev/null; }
 
 # NX Redux умеет находить свой CA-бандл; без него GNU wget проверку отключает.
 [ -f "$CA_HELPER" ] && . "$CA_HELPER"
@@ -36,16 +42,16 @@ fetch() { # $1 = url, $2 = файл
 	if [ -x "$WGET" ]; then
 		if [ -n "$NX_CA_BUNDLE" ]; then
 			"$WGET" -q --check-certificate=on --ca-certificate="$NX_CA_BUNDLE" \
-				--timeout=25 --header="User-Agent: NXPatch" -O "$2" "$1"
+				--timeout="$TIMEOUT" --header="User-Agent: NXPatch" -O "$2" "$1"
 		else
-			"$WGET" -q --no-check-certificate --timeout=25 \
+			"$WGET" -q --no-check-certificate --timeout="$TIMEOUT" \
 				--header="User-Agent: NXPatch" -O "$2" "$1"
 		fi
 	elif command -v curl >/dev/null 2>&1; then
 		if [ -n "$NX_CA_BUNDLE" ]; then
-			curl -fsSL -A NXPatch --max-time 25 --cacert "$NX_CA_BUNDLE" -o "$2" "$1"
+			curl -fsSL -A NXPatch --max-time "$TIMEOUT" --cacert "$NX_CA_BUNDLE" -o "$2" "$1"
 		else
-			curl -fsSL -k -A NXPatch --max-time 25 -o "$2" "$1"
+			curl -fsSL -k -A NXPatch --max-time "$TIMEOUT" -o "$2" "$1"
 		fi
 	else
 		return 1
@@ -119,6 +125,7 @@ if [ "$MODE" = "check" ]; then
 fi
 
 # --- install ---
+stage 1
 fetch_release || exit 2
 if ! version_gt "$VER" "$CUR"; then
 	log "install: версия $VER не новее $CUR — нечего ставить"
@@ -138,6 +145,8 @@ if [ -z "$SIZE" ] || [ "$SIZE" -lt 100000 ]; then
 	exit 2
 fi
 
+stage 2
+sleep 1
 if [ -n "$DIGEST" ] && command -v sha256sum >/dev/null 2>&1; then
 	if ! echo "$DIGEST  $TMP_ZIP" | sha256sum -c - >/dev/null 2>&1; then
 		log "install: sha256 не совпал"
@@ -153,6 +162,7 @@ if [ ! -x "$SEVEN" ]; then
 	exit 2
 fi
 
+stage 3
 rm -rf "$STG"
 mkdir -p "$STG" || { rm -f "$TMP_ZIP"; exit 2; }
 if ! "$SEVEN" x "$TMP_ZIP" -o"$STG" -y -aoa >/dev/null 2>&1; then
@@ -183,6 +193,7 @@ fi
 # update.sh (и mr712menu) продолжают читаться из старого inode и не ломаются.
 # version кладём последней: если обновление прервётся, версия останется старой
 # и патчер снова предложит обновиться.
+stage 4
 if [ "$MISLABELED" = "1" ] && [ -f "$STG/.nxredux/update.sh" ]; then
 	mv "$STG/.nxredux/update.sh" "$STG/update.sh.keep" 2>/dev/null
 fi
@@ -236,6 +247,7 @@ rm -f "$PAK/options.elf" "$PAK/yes.sh" "$PAK/no.sh" "$PAK/warning.bmp" "$PAK/exi
 chmod +x "$PAK/mr712menu" "$PAK/nxpatch" "$PAK/update.sh" \
 	"$PAK/install.sh" "$PAK/remove.sh" "$PAK/launch.sh" 2>/dev/null
 
+stage 5
 rm -rf "$STG" "$TMP_ZIP"
 sync
 log "install: обновление до $VER установлено"

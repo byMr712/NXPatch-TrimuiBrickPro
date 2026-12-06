@@ -19,9 +19,11 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - The patcher checks the firmware version. On anything other than NX Redux 2.5.1
   it shows "This patch does not match this firmware" with **Check for updates**
   and **Exit patcher** buttons instead of installing.
-- The patcher menu gets a **Check for updates** item: it reads the latest release
-  title on GitHub and offers an update when a newer version exists. After the
-  update you can install the patch right away.
+- On launch the patcher checks for updates silently. When a newer version exists,
+  a window with **Download and install** and **Cancel** opens immediately; with no
+  update or no internet you just get the menu, with no messages.
+- The **Check for updates** menu item does the same on demand. The screen shows
+  stages `[===>        ]`; when the download finishes the patch is applied at once.
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
@@ -70,9 +72,9 @@ The Tools, Consoles and Collections grids wrap: down on the last row goes to the
 
 ### Updates
 
-| Unsupported firmware |
-| :---: |
-| ![Update dialog](images/patch-badver.webp) |
+| Unsupported firmware | Update stages |
+| :---: | :---: |
+| ![Update dialog](images/patch-badver.webp) | ![Update stages](images/patch-progress.webp) |
 
 ### In-game menu
 
@@ -127,9 +129,15 @@ Safety: the installation stores `nextui.elf.before`, `settings.elf.before` and `
 
 ## Updates
 
-The patcher menu has a **Check for updates** item. It reads the latest release on
-GitHub, offers an update when a newer version exists and lets you install the
-patch right after updating. On a firmware other than 2.5.1 the same dialog opens
+On launch the patcher checks the latest release silently. If a newer version
+exists, a window with **Download and install** and **Cancel** opens immediately;
+with no update or no internet the menu opens with no messages.
+
+The **Check for updates** menu item does the same on demand. The screen shows
+stages: `[=>          ]` download, `[===>        ]` verify,
+`[======>     ]` unpack, `[=========>  ]` install files,
+`[============]` done. When it finishes the patch is applied immediately, without
+a separate install dialog. On a firmware other than 2.5.1 the same dialog opens
 automatically when you try to install — the patch will not touch mismatched files.
 
 If the patch is already installed, updating it does not bring the Tools shortcut
