@@ -181,12 +181,14 @@ NEWVER="$(head -n1 "$STG/.nxredux/version" 2>/dev/null | tr -d ' \t\r\n')"
 # Если они разошлись (например, тестовый релиз с тем же архивом), всё равно
 # ставим архив, но не подменяем сам update.sh его старой копией.
 MISLABELED=0
+TARGET_VER="$VER"
 if [ -z "$NEWVER" ]; then
 	MISLABELED=1
 	log "install: в архиве нет version — беру версию из заголовка релиза ($VER)"
 elif [ "$NEWVER" != "$VER" ]; then
 	MISLABELED=1
-	log "install: ВНИМАНИЕ: в архиве version $NEWVER, в заголовке релиза $VER — ставлю $VER"
+	TARGET_VER="$NEWVER"
+	log "install: ВНИМАНИЕ: в архиве version $NEWVER, в заголовке релиза $VER — оставляю версию архива $NEWVER"
 fi
 
 # Копируем поверх, но каждый файл сначала удаляем: так работающий сейчас
@@ -204,7 +206,7 @@ if ! copy_tree "$STG/.nxredux" "$PAK"; then
 	exit 2
 fi
 rm -f "$PAK/version"
-printf '%s\n' "$VER" > "$PAK/version" || {
+printf '%s\n' "$TARGET_VER" > "$PAK/version" || {
 	log "install: не удалось записать version"
 	rm -rf "$STG" "$TMP_ZIP"
 	exit 2

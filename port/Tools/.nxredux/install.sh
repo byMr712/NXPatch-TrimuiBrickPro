@@ -76,7 +76,7 @@ if [ "$cur_ver" != "$PATCH_VER" ]; then
 	log "версия $cur_ver не совпадает с $PATCH_VER — предлагаю обновить патч"
 	if [ ! -x "$MENU" ]; then
 		log "ОШИБКА: нет $MENU — установка отменена"
-		exit 0
+		exit 1
 	fi
 	bl="$(grep -m1 '^buttonlayout=' "$CFG" 2>/dev/null | cut -d= -f2)"
 	hl="$(grep -m1 '^hintlabels=' "$CFG" 2>/dev/null | cut -d= -f2)"
@@ -93,8 +93,9 @@ if [ "$cur_ver" != "$PATCH_VER" ]; then
 		log "патч обновлён — запускаю новый install.sh"
 		exec "$PAK/install.sh"
 	fi
+	# 3 — пользователь нажал «Отмена»: mr712menu вернётся в главное меню.
 	log "установка отменена пользователем"
-	exit 0
+	exit 3
 fi
 
 # --- названия инструментов: Tools/map.txt (NX Redux берёт его из папки Tools на карте) ---
