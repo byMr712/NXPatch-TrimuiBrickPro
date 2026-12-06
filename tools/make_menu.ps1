@@ -33,7 +33,7 @@ $fDlgTtl = New-Object System.Drawing.Font($fam, 42, [System.Drawing.FontStyle]::
 $fDlgMsg = New-Object System.Drawing.Font($fam, 38, [System.Drawing.FontStyle]::Regular, $px)
 $fBtn    = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Regular, $px)
 $fBtnSel = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Bold, $px)
-$fFoot   = New-Object System.Drawing.Font($fam, 19, [System.Drawing.FontStyle]::Regular, $px)
+$fFoot   = New-Object System.Drawing.Font($fam, 29, [System.Drawing.FontStyle]::Regular, $px)
 
 $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(235, 238, 240))
 $grey  = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 155, 160))
