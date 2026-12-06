@@ -9,3 +9,4 @@ Music Player.pak	Музыка
 RetroAchievements.pak	Достижения
 Settings.pak	Настройки
 Xtras.pak	Дополнения
+NX Redux Patch.pak	Патчер NX Redux

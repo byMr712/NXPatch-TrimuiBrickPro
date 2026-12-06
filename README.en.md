@@ -1,4 +1,4 @@
-> **Language:** [Р СѓСЃСЃРєРёР№](README.md) В· English
+> **Language:** [Русский](README.md) · English
 
 # NX Redux Patch
 
@@ -27,6 +27,8 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
+- The patcher starts from the **Патчер NX Redux** card in **Tools**; there is no
+  Settings row any more.
 - The first row of a console list (the recent game with the arrow) no longer
   resumes by default: **A** starts the game from the beginning, **Y** continues,
   just like any other game.
@@ -40,8 +42,8 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 
 - Boot logo changed.
 - Firmware translated into Russian.
-- The on-screen keyboard gets button control for "РџР РћР‘Р•Р›" (Space) and "Р“РћРўРћР’Рћ" (Confirm) as L1 and R1 respectively.
-- Search within a specific console's game list: in a game list press **MENU** and choose **"РџРѕРёСЃРє РёРіСЂ РїРѕ РєРѕРЅСЃРѕР»Рё"**.
+- The on-screen keyboard gets button control for "ПРОБЕЛ" (Space) and "ГОТОВО" (Confirm) as L1 and R1 respectively.
+- Search within a specific console's game list: in a game list press **MENU** and choose **"Поиск игр по консоли"**.
 - Continue where you left off on each console. The first row in a game list is the game you played last on that console.
 - The Tools list scrolls through the top and bottom edges (wrap-around).
 - Update checker: in the patcher menu and in the unsupported-firmware dialog.
@@ -92,10 +94,6 @@ The Tools, Consoles and Collections grids wrap: down on the last row goes to the
 | :---: | :---: |
 | ![Settings](images/settings-ru.webp) | ![Layouts](images/settings-layouts.webp) |
 
-The patcher sits at the very bottom of **Settings** вЂ” installing and removing the translation starts there:
-
-![The NX Redux Patch row in Settings](images/settings-entry.webp)
-
 ### Boot logo and patcher
 
 | Boot logo | Patcher menu |
@@ -109,21 +107,21 @@ The patcher sits at the very bottom of **Settings** вЂ” installing and remov
 
 ## Installation
 
-1. Extract the folders from the [downloaded archive](https://github.com/byMr712/NXPatch-TrimuiBrickPro/releases) into the **Tools** folder on the card with NX Redux вЂ” next to `PortMaster.pak` you get:
+1. Extract the folders from the [downloaded archive](https://github.com/byMr712/NXPatch-TrimuiBrickPro/releases) into the **Tools** folder on the card with NX Redux — next to `PortMaster.pak` you get:
    ```
-   NX Redux Patch.pak/   the shortcut for the first run
+   NX Redux Patch.pak/   the "Патчер NX Redux" card in Tools
    .nxredux/             the patcher itself
    ```
-   The archive also contains `РРЅСЃС‚СЂСѓРєС†РёСЏ_Manual.txt` with the same note.
+   The archive also contains `Инструкция_Manual.txt` with the same note.
 2. Insert the card into the console and power it on.
-3. Open **Tools в†’ NX Redux Patch**, choose **Install patch** and confirm.
-4. Wait for "Done" вЂ” the console reboots by itself.
+3. Open **Tools → Патчер NX Redux**, choose **Install patch** and confirm.
+4. Wait for "Done" — the console reboots by itself.
 
-During the installation the patcher adds an **NX Redux Patch** row at the very bottom of **Settings** and removes its Tools shortcut. From then on start it from Settings вЂ” the row stays after removing the translation, so the patch can be reinstalled at any time.
+The patcher stays in **Tools** as the **Патчер NX Redux** card. There is no Settings row; the card stays after installing and after removing the translation, so the patch can be reinstalled at any time.
 
-> In Simple Mode the Tools tab is hidden вЂ” turn Simple Mode off first.
-> A firmware update replaces the system files and the row disappears: extract the archive again and install the patch once more вЂ” the rollback copies are refreshed automatically. Games, saves, settings, collections and `Tools/.nxredux` are not touched by the update; pressing Remove patch after an update is safe вЂ” the old backups are never written over the new firmware.
-> If the previous Ports-based version is still on the card, its files are cleaned up on the first install вЂ” the backups are carried over into the pak.
+> In Simple Mode the Tools tab is hidden — turn Simple Mode off first.
+> A firmware update replaces the system files and the patch stops working, but the **Патчер NX Redux** card in **Tools** and the `Tools/.nxredux` folder stay: start the patcher and install the patch again — the rollback copies are refreshed automatically. Games, saves, settings, collections and `Tools/.nxredux` are not touched by the update; pressing Remove patch after an update is safe — the old backups are never written over the new firmware.
+> If the previous Ports-based version is still on the card, its files are cleaned up on the first install — the backups are carried over into the pak.
 
 Safety: the installation stores `nextui.elf.before`, `settings.elf.before` and `minarch.elf.before`; the rollback uses them.
 
@@ -138,18 +136,18 @@ stages: `[=>          ]` download, `[===>        ]` verify,
 `[======>     ]` unpack, `[=========>  ]` install files,
 `[============]` done. When it finishes the patch is applied immediately, without
 a separate install dialog. On a firmware other than 2.5.1 the same dialog opens
-automatically when you try to install вЂ” the patch will not touch mismatched files.
+automatically when you try to install — the patch will not touch mismatched files.
 
-If the patch is already installed, updating it does not bring the Tools shortcut
-back: it stays in Settings.
+If the patch is already installed, updating it does not remove the Tools card:
+it stays in place.
 
 ## Removal
 
-1. Open **Settings** and pick **NX Redux Patch** at the bottom.
+1. Open **Tools → Патчер NX Redux**.
 2. Choose **Remove patch**.
 3. Reboot.
 
-Everything the patch adds is rolled back: the official `nextui.elf`, `settings.elf` and `minarch.elf`, the original boot logo, the Russian tool names (`Tools/map.txt` goes back to your own file or is deleted) and the logo the patch added to the Settings list. Only the **NX Redux Patch** row at the bottom of Settings stays, so the patch can be installed again from there.
+Everything the patch adds is rolled back: the official `nextui.elf`, `settings.elf` and `minarch.elf`, the original boot logo, the Russian tool names (`Tools/map.txt` goes back to your own file or is deleted) and the logo the patch added to the Settings list. The **Патчер NX Redux** card in Tools stays, so the patch can be installed again from there.
 
 ## How It Works (For Developers)
 
@@ -166,7 +164,7 @@ The original strings stay in the file, which is why English labels are still vis
 
 ### Tool names
 
-The Tools tab names are not compiled into the binary: NX Redux reads them from `Tools/map.txt` on the card. The installer appends rows for the stock paks (`Artwork Manager.pak` в†’ `РњРµРЅРµРґР¶РµСЂ РѕР±Р»РѕР¶РµРє`, etc.), keeping the original file as `map.txt.bak`; removal restores it (or deletes the file if it did not exist). This works on a clean card and on top of your own renames.
+The Tools tab names are not compiled into the binary: NX Redux reads them from `Tools/map.txt` on the card. The installer appends rows for the stock paks (`Artwork Manager.pak` → `Менеджер обложек`, etc.), keeping the original file as `map.txt.bak`; removal restores it (or deletes the file if it did not exist). This works on a clean card and on top of your own renames.
 
 ### In-game menu (`minarch.elf`)
 
@@ -176,7 +174,7 @@ The Frontend, Shaders, Controls and Shortcuts submenus are translated inside. Fo
 
 ### Relative dates ("Today", "Yesterday")
 
-With LTO, GCC turns `snprintf(dst, 64, "Today")` into a fixed `strlen+1` copy, so a longer Russian string would be cut to "РЎРµРі". `nxpatch` finds the five sites (`Today`, `Yesterday`, `Last week`, `Last month`, `Last year`) by signature and replaces the copy with a call to a NUL-terminating helper; the report says `date copies 5`.
+With LTO, GCC turns `snprintf(dst, 64, "Today")` into a fixed `strlen+1` copy, so a longer Russian string would be cut to "Сег". `nxpatch` finds the five sites (`Today`, `Yesterday`, `Last week`, `Last month`, `Last year`) by signature and replaces the copy with a call to a NUL-terminating helper; the report says `date copies 5`.
 
 ### Truncated menu labels
 
@@ -190,11 +188,11 @@ The grid input handler contains two "stop" branches (up on the first row and dow
 
 Both live in the same cave and are wired in through hooks on the list handler:
 
-- **search** вЂ” a game-menu item opens the keyboard; the matches are collected
+- **search** — a game-menu item opens the keyboard; the matches are collected
   into a regular `Directory`. Back from the results returns to the search
   prompt with the previous query; back again returns to the game list.
   Details and addresses: [docs/console_search.md](docs/console_search.md);
-- **"Continue"** вЂ” the first row of a console list: that console's newest game
+- **"Continue"** — the first row of a console list: that console's newest game
   from Recents. A launches it from the beginning; Y continues from the save
   state when there is one. Details, measurements and pitfalls:
   [docs/continue_row.md](docs/continue_row.md).
@@ -207,7 +205,7 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 ### Update checker
 
-`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Р РµР»РёР· 1.2"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. After installation the release title version is written to `version`, so the title is authoritative. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
+`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.2"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. After installation the release title version is written to `version`, so the title is authoritative. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
 
 ## Limitations
 
@@ -233,6 +231,6 @@ The original interface and firmware belong to the [NX Redux](https://github.com/
 
 ## License
 
-The project's own code (nxpatch, mr712menu, scripts, menu artwork) is licensed under **Apache-2.0** вЂ” see [LICENSE](LICENSE).
+The project's own code (nxpatch, mr712menu, scripts, menu artwork) is licensed under **Apache-2.0** — see [LICENSE](LICENSE).
 
 The patch ships no NX Redux code or binaries: it edits the files already on the user's card. NX Redux itself ([nx-redux/nx-handheld](https://github.com/nx-redux/nx-handheld)) is **GPL-3.0**, and the binaries modified on the device stay under that license. The English labels in the translation tables (`*.tsv`, `*_strings.json`) are the program's own menu strings used as keys; the Russian text is written for this project.

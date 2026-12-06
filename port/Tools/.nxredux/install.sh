@@ -165,10 +165,9 @@ if [ -f "$base" ]; then
 	fi
 fi
 
-# --- settings.elf: перевод + пункт «NX Redux Patch» в настройках ---
-# settings собирается заново из официальной копии settings.elf.before:
-# в settings.elf есть место только под один кейв, поэтому перевод и пункт
-# дописываются одним проходом (--settings-entry).
+# --- settings.elf: только перевод (пункта «NX Redux Patch» здесь нет) ---
+# settings собирается заново из официальной копии settings.elf.before,
+# поэтому строка патчера из старых установок тоже уходит.
 if [ -f "$SETELF" ]; then
 	if grep -q 'Mr712RU' "$SETELF" 2>/dev/null || grep -q 'Mr712MENU' "$SETELF" 2>/dev/null; then
 		sbase="$PAK/settings.elf.before"
@@ -179,10 +178,10 @@ if [ -f "$SETELF" ]; then
 			cp "$SETELF" "$PAK/settings.elf.before" 2>> "$LOG" && log "settings.elf: копия официального файла обновлена"
 		fi
 	fi
-	if patch_into "$sbase" "$PAK/settings.tsv" /tmp/nx_settings.elf "--relax --settings-entry"; then
+	if patch_into "$sbase" "$PAK/settings.tsv" /tmp/nx_settings.elf "--relax"; then
 		if cp /tmp/nx_settings.elf "$SETELF.new" && mv -f "$SETELF.new" "$SETELF"; then
 			sync
-			log "settings.elf пропатчен (перевод + пункт в настройках)"
+			log "settings.elf пропатчен (перевод)"
 		else
 			log "ОШИБКА: не удалось записать settings.elf"
 		fi
@@ -242,13 +241,15 @@ if [ -d "$LOGO_DIR" ]; then
 	fi
 fi
 
-# --- ярлык в «Инструментах» нужен только до установки ---
-# Удаляем всегда, когда nextui.elf уже пропатчен: если ярлык случайно вернулся
-# (например, его распаковали из архива), он не должен остаться в списке.
-if grep -q 'Mr712RU' "$BIN" 2>/dev/null; then
-	rm -rf "$SD/Tools/NX Redux Patch.pak" 2>> "$LOG"
-	log "ярлык в Инструментах скрыт"
+# --- ярлык в «Инструментах»: постоянный запуск патчера ---
+# Старые версии удаляли его и переносили запуск в «Настройки». Теперь ярлык
+# остаётся, а пункта в «Настройках» больше нет.
+SHORTCUT="$SD/Tools/NX Redux Patch.pak"
+mkdir -p "$SHORTCUT" 2>> "$LOG"
+if [ -f "$PAK/shortcut.sh" ]; then
+	cp "$PAK/shortcut.sh" "$SHORTCUT/launch.sh" 2>> "$LOG" && log "ярлык в Инструментах обновлён"
 fi
+chmod +x "$SHORTCUT/launch.sh" 2>/dev/null
 
 # файлы старых версий патчера (options.elf и диалоги через него) больше не нужны
 rm -f "$PAK/options.elf" "$PAK/yes.sh" "$PAK/no.sh" "$PAK/warning.bmp" "$PAK/exit.sh"

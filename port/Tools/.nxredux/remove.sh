@@ -60,21 +60,9 @@ restore() { # $1 = current, $2 = .before, $3 = .orig, $4 = keep backup
 restore "$BIN" "$PAK/nextui.elf.before" "$PAK/nextui.elf.orig"
 if [ -f "$SETELF" ]; then
 	if grep -q 'Mr712RU' "$SETELF" 2>/dev/null || grep -q 'Mr712MENU' "$SETELF" 2>/dev/null; then
-		# settings.elf.before не удаляем: из него install.sh собирает перевод заново
+		# settings.elf.before не удаляем: из него install.sh собирает перевод заново.
+		# Пункта «NX Redux Patch» в настройках больше нет — restore его не возвращает.
 		restore "$SETELF" "$PAK/settings.elf.before" "$PAK/settings.elf.orig" 1
-		# пункт «NX Redux Patch» в настройках остаётся и после снятия перевода
-		if ! grep -q 'Mr712MENU' "$SETELF" 2>/dev/null; then
-			chmod +x "$PATCHER" 2>/dev/null
-			if "$PATCHER" "$SETELF" /tmp/nx_se.elf --settings-entry >> "$LOG" 2>&1; then
-				if cp /tmp/nx_se.elf "$SETELF.new" && mv -f "$SETELF.new" "$SETELF"; then
-					sync
-					log "пункт NX Redux Patch оставлен в настройках"
-				fi
-			else
-				log "ВНИМАНИЕ: пункт в настройках не добавлен (rc=$?)"
-			fi
-			rm -f /tmp/nx_se.elf "$SETELF.new"
-		fi
 	else
 		log "settings.elf: патча нет (обновление прошивки?) — файл не трогаем"
 	fi

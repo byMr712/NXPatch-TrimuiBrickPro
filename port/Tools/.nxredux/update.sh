@@ -212,31 +212,13 @@ printf '%s\n' "$TARGET_VER" > "$PAK/version" || {
 	exit 2
 }
 
-# Патч уже стоит? Тогда ярлык в «Инструментах» не нужен: запуск идёт из
-# «Настроек», и после обновления кнопка не должна появляться снова.
-INSTALLED=0
-if grep -q 'Mr712RU' "$SD/.system/bin/nextui.elf" 2>/dev/null; then
-	INSTALLED=1
-fi
-if [ "$INSTALLED" = "0" ]; then
-	for s in "$SD/.system/paks/Tools/Settings.pak/settings.elf" \
-		"$SD/.system/paks/Tools/ Настройки.pak/settings.elf"; do
-		if [ -f "$s" ] && grep -q 'Mr712MENU' "$s" 2>/dev/null; then
-			INSTALLED=1
-			break
-		fi
-	done
-fi
-
+# Ярлык в «Инструментах» — постоянный запуск патчера; обновление его не убирает.
 PAKDIR="$SD/Tools/NX Redux Patch.pak"
-if [ "$INSTALLED" = "0" ] && [ -d "$PAKDIR" ] && [ -d "$STG/NX Redux Patch.pak" ]; then
+if [ -d "$STG/NX Redux Patch.pak" ]; then
+	mkdir -p "$PAKDIR"
 	if ! copy_tree "$STG/NX Redux Patch.pak" "$PAKDIR"; then
 		log "install: ошибка копирования ярлыка"
 	fi
-fi
-if [ "$INSTALLED" = "1" ]; then
-	rm -rf "$PAKDIR"
-	log "install: ярлык в Инструментах убран (патч уже установлен)"
 fi
 if [ -f "$STG/Инструкция_Manual.txt" ]; then
 	rm -f "$SD/Tools/Инструкция_Manual.txt"
