@@ -242,8 +242,11 @@ if [ -d "$LOGO_DIR" ]; then
 fi
 
 # --- ярлык в «Инструментах» нужен только до установки ---
-if grep -q 'Mr712RU' "$BIN" 2>/dev/null && [ -d "$SD/Tools/NX Redux Patch.pak" ]; then
-	rm -rf "$SD/Tools/NX Redux Patch.pak" 2>> "$LOG" && log "ярлык в Инструментах скрыт"
+# Удаляем всегда, когда nextui.elf уже пропатчен: если ярлык случайно вернулся
+# (например, его распаковали из архива), он не должен остаться в списке.
+if grep -q 'Mr712RU' "$BIN" 2>/dev/null; then
+	rm -rf "$SD/Tools/NX Redux Patch.pak" 2>> "$LOG"
+	log "ярлык в Инструментах скрыт"
 fi
 
 # файлы старых версий патчера (options.elf и диалоги через него) больше не нужны

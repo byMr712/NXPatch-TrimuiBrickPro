@@ -132,6 +132,9 @@ GitHub, offers an update when a newer version exists and lets you install the
 patch right after updating. On a firmware other than 2.5.1 the same dialog opens
 automatically when you try to install — the patch will not touch mismatched files.
 
+If the patch is already installed, updating it does not bring the Tools shortcut
+back: it stays in Settings.
+
 ## Removal
 
 1. Open **Settings** and pick **NX Redux Patch** at the bottom.
