@@ -12,5 +12,5 @@ if [ ! -f "$H/launch.sh" ]; then
 	exit 1
 fi
 
-chmod +x "$H/launch.sh" "$H/register.sh" "$H/install.sh" "$H/remove.sh" "$H/exit.sh" 2>/dev/null
+chmod +x "$H/launch.sh" "$H/update.sh" "$H/install.sh" "$H/remove.sh" "$H/mr712menu" "$H/nxpatch" 2>/dev/null
 exec sh "$H/launch.sh"

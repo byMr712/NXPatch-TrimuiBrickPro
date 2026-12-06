@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-TrimUI_Brick_Pro-blue.svg)
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
 ![Interface](https://img.shields.io/badge/Interface-Russian-blue.svg)
-![Patch](https://img.shields.io/badge/Patch-1.2-blue.svg)
+![Patch](https://img.shields.io/badge/Patch-1.3-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
 A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface into Russian, replaces the boot logo and adds a few menu improvements. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
@@ -14,16 +14,17 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 | :---: | :---: |
 | ![Patcher](images/patch-menu.webp) | ![Main screen](images/main-ui.webp) |
 
-## What's new in 1.2
+## What's new in 1.3
 
-- The first row of a console list (the recent game with the arrow) no longer
-  resumes by default: **A** starts the game from the beginning, **Y** continues,
-  just like any other game.
-- After quitting a game the list stays on the item you launched it from instead
-  of jumping back to the "Continue" row at the top. If the game was launched
-  from the "Continue" row, the cursor stays on that row.
-- Entering a console normally always puts the cursor on the first row
-  ("Continue"); the selection no longer drifts on repeated visits.
+- The patcher checks the firmware version. On anything other than NX Redux 2.5.1
+  it shows "This patch does not match this firmware" with **Check for updates**
+  and **Exit patcher** buttons instead of installing.
+- The patcher menu gets a **Check for updates** item: it reads the latest release
+  title on GitHub and offers an update when a newer version exists. After the
+  update you can install the patch right away.
+- The patcher no longer depends on `options.elf`: its own menu draws every dialog,
+  and updates are fetched and unpacked with tools already present in NX Redux
+  (`wget`, `7zzs`).
 
 ## What Does This Patch Do
 
@@ -33,6 +34,7 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - Search within a specific console's game list: in a game list press **MENU** and choose **"Поиск игр по консоли"**.
 - Continue where you left off on each console. The first row in a game list is the game you played last on that console.
 - The Tools list scrolls through the top and bottom edges (wrap-around).
+- Update checker: in the patcher menu and in the unsupported-firmware dialog.
 
 ## Screenshots
 
@@ -57,6 +59,12 @@ The Tools, Consoles and Collections grids wrap: down on the last row goes to the
 ### Continue row
 
 ![Continue row](images/continue-row.webp)
+
+### Updates
+
+| Unsupported firmware |
+| :---: |
+| ![Update dialog](images/patch-badver.webp) |
 
 ### In-game menu
 
@@ -87,7 +95,7 @@ The patcher sits at the very bottom of **Settings** — installing and removing 
 ## Compatibility
 
 - Device: **TrimUI Brick Pro**.
-- Firmware: **NX Redux 2.5.1**.
+- Firmware: **NX Redux 2.5.1**. On any other version the patch refuses to install and offers to check for updates.
 
 ## Installation
 
@@ -108,6 +116,13 @@ During the installation the patcher adds an **NX Redux Patch** row at the very b
 > If the previous Ports-based version is still on the card, its files are cleaned up on the first install — the backups are carried over into the pak.
 
 Safety: the installation stores `nextui.elf.before`, `settings.elf.before` and `minarch.elf.before`; the rollback uses them.
+
+## Updates
+
+The patcher menu has a **Check for updates** item. It reads the latest release on
+GitHub, offers an update when a newer version exists and lets you install the
+patch right after updating. On a firmware other than 2.5.1 the same dialog opens
+automatically when you try to install — the patch will not touch mismatched files.
 
 ## Removal
 
@@ -171,11 +186,16 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 `mr712menu` is a small SDL2 application that draws pre-rendered BMP frames. The button layout and hint labels are read from `minuisettings.txt` (`buttonlayout`, `hintlabels`), so the menu follows the system settings instead of assuming an Xbox pad.
 
+### Update checker
+
+`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.3"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
+
 ## Limitations
 
 - Code patches (grid wrap, console search, the "Continue" row) are tied to a specific NX Redux build. After a firmware update, run the patch again: if the signature does not match, that step is skipped without any side effects (the log shows `grid wrap 0`, `console search 0`).
 - The translation and the artwork are version independent and apply to any suitable binary.
 - The patch does not touch saves, game lists, collections or user settings.
+- The update check needs internet access. Without a network the dialog reports an error and the files on the card stay untouched.
 
 ## Repository Layout
 

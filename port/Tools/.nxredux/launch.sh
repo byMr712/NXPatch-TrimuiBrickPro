@@ -17,7 +17,8 @@ export LD_LIBRARY_PATH="/usr/trimui/lib:${LD_LIBRARY_PATH}"
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 
 # на FAT/exFAT exec-биты могут потеряться
-chmod +x "$PAK/mr712menu" "$PAK/nxpatch" "$PAK/options.elf" "$PAK/install.sh" "$PAK/remove.sh" "$PAK/exit.sh" "$PAK/yes.sh" "$PAK/no.sh" 2>/dev/null
+chmod +x "$PAK/mr712menu" "$PAK/nxpatch" "$PAK/update.sh" \
+	"$PAK/install.sh" "$PAK/remove.sh" 2>/dev/null
 
 bl="$(grep -m1 '^buttonlayout=' "$CFG" 2>/dev/null | cut -d= -f2)"
 hl="$(grep -m1 '^hintlabels=' "$CFG" 2>/dev/null | cut -d= -f2)"
@@ -29,24 +30,12 @@ else
 fi
 log "layout: buttonlayout=$bl hintlabels=$hl -> confirm=$conf cancel=$cancel hint=$hint"
 
-if [ -x "$MENU" ] && [ -f "$PAK/menu0.bmp" ]; then
-	"$MENU" "$PAK" "$conf" "$cancel" "$hint"
-	rc=$?
-	log "menu rc=$rc"
-	[ "$rc" -eq 2 ] || exit 0
-	log "menu: fallback to options.elf"
+if [ ! -x "$MENU" ]; then
+	log "ОШИБКА: нет $MENU"
+	exit 0
 fi
 
-PICKER="$PAK/options.elf"
-[ -f "$PICKER" ] || PICKER="$SD/.system/bin/options.elf"
-killall -9 show2.elf >/dev/null 2>&1
-cd "$PAK" 2>/dev/null || cd "$SD"
-CHOSEN="$("$PICKER" --pick \
-	--entry "1. Установить патч" "$PAK/install.sh" \
-	--entry "2. Удалить патч" "$PAK/remove.sh" \
-	--entry "3. Выйти" "$PAK/exit.sh" 2>> "$LOG")"
-case "$CHOSEN" in
-	*install.sh) exec "$PAK/install.sh" ;;
-	*remove.sh)  exec "$PAK/remove.sh" ;;
-esac
+"$MENU" "$PAK" "$conf" "$cancel" "$hint"
+rc=$?
+log "menu rc=$rc"
 exit 0

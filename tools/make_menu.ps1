@@ -1,11 +1,12 @@
 ﻿param(
-    [string]$Ver = '1.2',
+    [string]$Ver = '1.3',
     [string]$FontPath = (Join-Path $PSScriptRoot 'font1.ttf'),
     [string]$OutDir = (Join-Path $PSScriptRoot '..\port\Tools\.nxredux')
 )
 
-# Генератор картинок меню патчера: menu0..2.bmp (подсказки A/B) и menu0b..2b.bmp (B/A).
-# Рисует ровно то, что показывает mr712menu: заголовок, три пункта, описание и подсказки.
+# Генератор картинок патчера: menu0..3.bmp (подсказки A/B) и menu0b..3b.bmp (B/A),
+# плюс экраны обновления: badver*, updcheck, updoffer*, updnone, upddl, upddone*, upderr*.
+# Рисует ровно то, что показывает mr712menu: заголовок, пункты, описание и подсказки.
 # Шрифт не входит в репозиторий: положите рядом font1.ttf (тот, которым собраны
 # текущие картинки) или передайте -FontPath. Размер картинок 1024x768, 24 бита.
 
@@ -24,22 +25,28 @@ $pfc.AddFontFile($FontPath)
 $fam = $pfc.Families[0]
 $px = [System.Drawing.GraphicsUnit]::Pixel
 
-$fTitle = New-Object System.Drawing.Font($fam, 32, [System.Drawing.FontStyle]::Bold, $px)
-$fItem  = New-Object System.Drawing.Font($fam, 46, [System.Drawing.FontStyle]::Regular, $px)
-$fSel   = New-Object System.Drawing.Font($fam, 46, [System.Drawing.FontStyle]::Bold, $px)
-$fDesc  = New-Object System.Drawing.Font($fam, 21, [System.Drawing.FontStyle]::Regular, $px)
-$fFoot  = New-Object System.Drawing.Font($fam, 19, [System.Drawing.FontStyle]::Regular, $px)
+$fTitle  = New-Object System.Drawing.Font($fam, 32, [System.Drawing.FontStyle]::Bold, $px)
+$fItem   = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Regular, $px)
+$fSel    = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Bold, $px)
+$fDesc   = New-Object System.Drawing.Font($fam, 21, [System.Drawing.FontStyle]::Regular, $px)
+$fDlgTtl = New-Object System.Drawing.Font($fam, 34, [System.Drawing.FontStyle]::Bold, $px)
+$fDlgMsg = New-Object System.Drawing.Font($fam, 25, [System.Drawing.FontStyle]::Regular, $px)
+$fBtn    = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Regular, $px)
+$fBtnSel = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Bold, $px)
+$fFoot   = New-Object System.Drawing.Font($fam, 19, [System.Drawing.FontStyle]::Regular, $px)
 
 $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(235, 238, 240))
 $grey  = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 155, 160))
 $dim   = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(120, 125, 130))
 $rowBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(22, 22, 25))
 $bar   = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(230, 234, 236))
+$rule  = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(34, 255, 255, 255), 1)
 
 $items = @(
-    @('Установка патча', 'Добавит русский язык, изменит логотип загрузки, меню инструментов и другие изменения'),
-    @('Удаление патча',  'Вернёт вашу прошивку к обычной версии NX Redux'),
-    @('Выйти',           'Вернуться в меню, ничего не меняя')
+    @('Установка патча',      'Добавит русский язык, изменит логотип загрузки, меню инструментов и другие изменения'),
+    @('Удаление патча',       'Вернёт вашу прошивку к обычной версии NX Redux'),
+    @('Проверить обновления', 'Проверит последний релиз патча на GitHub и предложит обновиться'),
+    @('Выйти',                'Вернуться в меню, ничего не меняя')
 )
 
 # Подпись версии считаем ОДИН раз: $Ver и $ver в PowerShell — одна и та же
@@ -58,30 +65,48 @@ function Wrap($text, $font, $maxW) {
     return $lines
 }
 
+function New-Frame {
+    $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $script:g = [System.Drawing.Graphics]::FromImage($bmp)
+    $script:g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $script:g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
+    $script:g.Clear([System.Drawing.Color]::FromArgb(10, 10, 12))
+    return $bmp
+}
+
+function Save-Frame($bmp, $name) {
+    $script:g.Dispose()
+    $out = Join-Path $OutDir $name
+    $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Bmp)
+    $bmp.Dispose()
+    Write-Output $out
+}
+
+function Draw-Footer([string]$hints) {
+    $script:g.DrawString($hints, $fFoot, $dim, 60, 706)
+    $vw = $script:g.MeasureString($verLabel, $fFoot).Width
+    $script:g.DrawString($verLabel, $fFoot, $dim, ($W - 60 - $vw), 706)
+}
+
+# --- главное меню: 4 пункта, две раскладки кнопок (A/B и B/A) ---
 # $suffix = '' (A/B) или 'b' (B/A)
 foreach ($set in @(@('', 'A', 'B'), @('b', 'B', 'A'))) {
     $suffix = $set[0]; $conf = $set[1]; $back = $set[2]
-    for ($s = 0; $s -lt 3; $s++) {
-        $bmp = New-Object System.Drawing.Bitmap($W, $H, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
-        $g.Clear([System.Drawing.Color]::FromArgb(10, 10, 12))
-
+    for ($s = 0; $s -lt $items.Count; $s++) {
+        $bmp = New-Frame
         $g.DrawString('NX REDUX  ·  Mr712 Patch', $fTitle, $white, 60, 48)
-        $rule = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(34, 255, 255, 255), 1)
 
         $y = 150
-        for ($i = 0; $i -lt 3; $i++) {
+        for ($i = 0; $i -lt $items.Count; $i++) {
             $sel = ($i -eq $s)
             if ($sel) {
-                $g.FillRectangle($rowBg, 44, ($y - 14), ($W - 88), 72)
-                $g.FillRectangle($bar, 44, ($y - 14), 3, 72)
+                $g.FillRectangle($rowBg, 44, ($y - 12), ($W - 88), 64)
+                $g.FillRectangle($bar, 44, ($y - 12), 3, 64)
             }
             $font = if ($sel) { $fSel } else { $fItem }
             $brush = if ($sel) { $white } else { $grey }
             $g.DrawString($items[$i][0], $font, $brush, 70, $y)
-            $y += 86
+            $y += 80
         }
 
         $g.DrawLine($rule, 60, 470, ($W - 60), 470)
@@ -91,14 +116,67 @@ foreach ($set in @(@('', 'A', 'B'), @('b', 'B', 'A'))) {
             $yy += 30
         }
 
-        $g.DrawString("$conf — ВЫБРАТЬ      $back — НАЗАД", $fFoot, $dim, 60, 706)
-        $vw = $g.MeasureString($verLabel, $fFoot).Width
-        $g.DrawString($verLabel, $fFoot, $dim, ($W - 60 - $vw), 706)
+        Draw-Footer "$conf — ВЫБРАТЬ      $back — НАЗАД"
+        Save-Frame $bmp "menu${s}${suffix}.bmp"
+    }
+}
 
-        $g.Dispose()
-        $out = Join-Path $OutDir "menu${s}${suffix}.bmp"
-        $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Bmp)
-        $bmp.Dispose()
-        Write-Output $out
+# --- экраны обновления ---
+# name, title, message, buttons, footer; для 2 кнопок рисуется по файлу на выбор.
+$dialogs = @(
+    @{ name='badver';   title='Патч не подходит для этой прошивки';
+       msg='Эта версия патча рассчитана на NX Redux 2.5.1, а на консоли установлена другая прошивка. Проверьте обновления патча — возможно, новая версия уже поддерживает вашу прошивку.';
+       buttons=@('Проверить обновления', 'Выйти из патчера'); footer='A — ВЫБРАТЬ      B — ВЫЙТИ' },
+    @{ name='updcheck'; title='Проверка обновлений';
+       msg='Смотрю последний релиз на GitHub. Это может занять несколько секунд.';
+       buttons=@(); footer='ПОДОЖДИТЕ…' },
+    @{ name='updoffer'; title='Доступно обновление';
+       msg='На GitHub вышел новый релиз патча. После обновления можно сразу установить его на консоль.';
+       buttons=@('Обновить', 'Назад'); footer='A — ВЫБРАТЬ      B — НАЗАД' },
+    @{ name='updnone';  title='Новых версий нет';
+       msg='У вас уже последняя версия патча. Когда выйдет новая, она появится здесь.';
+       buttons=@('Назад'); footer='A — ВЫБРАТЬ      B — НАЗАД' },
+    @{ name='upddl';    title='Обновление патча';
+       msg='Скачиваю и устанавливаю новую версию. Не выключайте консоль.';
+       buttons=@(); footer='ПОДОЖДИТЕ…' },
+    @{ name='upddone';  title='Патч обновлён';
+       msg='Новая версия патча установлена. Установить патч сейчас или выйти из патчера?';
+       buttons=@('Установить патч', 'Выйти из патчера'); footer='A — ВЫБРАТЬ      B — ВЫЙТИ' },
+    @{ name='upderr';   title='Не удалось обновиться';
+       msg='Проверьте подключение к интернету и попробуйте ещё раз. Патч на карте не изменён.';
+       buttons=@('Повторить', 'Назад'); footer='A — ВЫБРАТЬ      B — НАЗАД' }
+)
+
+foreach ($d in $dialogs) {
+    $buttons = @($d.buttons)
+    $count = $buttons.Count
+    $variants = if ($count -eq 0) { @(0) } else { 0..($count - 1) }
+    foreach ($s in $variants) {
+        $bmp = New-Frame
+        $g.DrawString($d.title, $fDlgTtl, $white, 60, 56)
+        $g.DrawLine($rule, 60, 128, ($W - 60), 128)
+
+        $yy = 170
+        foreach ($line in (Wrap $d.msg $fDlgMsg 900)) {
+            $g.DrawString($line, $fDlgMsg, $white, 60, $yy)
+            $yy += 36
+        }
+
+        $y = 450
+        for ($i = 0; $i -lt $count; $i++) {
+            $sel = ($i -eq $s)
+            if ($sel) {
+                $g.FillRectangle($rowBg, 44, ($y - 14), ($W - 88), 72)
+                $g.FillRectangle($bar, 44, ($y - 14), 3, 72)
+            }
+            $font = if ($sel) { $fBtnSel } else { $fBtn }
+            $brush = if ($sel) { $white } else { $grey }
+            $g.DrawString($buttons[$i], $font, $brush, 70, $y)
+            $y += 84
+        }
+
+        Draw-Footer $d.footer
+        $name = if ($count -eq 0) { "$($d.name).bmp" } else { "$($d.name)${s}.bmp" }
+        Save-Frame $bmp $name
     }
 }

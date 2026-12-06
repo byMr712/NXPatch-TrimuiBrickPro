@@ -17,10 +17,9 @@ SETELF="$SETPAK/settings.elf"
 VER_FILE="$SD/.system/version.txt"
 LOGO_DIR="$SETPAK/bootlogo/brick"
 DEV="/dev/mmcblk0p1"
-PICKER="$PAK/options.elf"
-[ -x "$PICKER" ] || PICKER="$SD/.system/bin/options.elf"
-SHOW2="$SD/.system/bin/show2.elf"
 PATCHER="$PAK/nxpatch"
+MENU="$PAK/mr712menu"
+CFG="$SD/.userdata/shared/minuisettings.txt"
 
 PATCH_VER="NXRedux-v2.5.1"
 
@@ -71,18 +70,31 @@ if [ ! -x "$PATCHER" ]; then
 fi
 
 # --- проверка версии ---
+# На чужой прошивке показываем своё окно (mr712menu --mismatch): в нём можно
+# проверить обновления патча или выйти. Ставить «на свой риск» больше нельзя.
 if [ "$cur_ver" != "$PATCH_VER" ]; then
-	log "версия не совпадает — спрашиваю"
-	if [ -x "$SHOW2" ] && [ -f "$PAK/warning.bmp" ]; then
-		"$SHOW2" --mode=simple --image="$PAK/warning.bmp" --timeout=6 >> "$LOG" 2>&1
+	log "версия $cur_ver не совпадает с $PATCH_VER — предлагаю обновить патч"
+	if [ ! -x "$MENU" ]; then
+		log "ОШИБКА: нет $MENU — установка отменена"
+		exit 0
 	fi
-	CHOSEN="$("$PICKER" --pick \
-		--entry "Нет — отменить" "$PAK/no.sh" \
-		--entry "Да — установить на свой риск" "$PAK/yes.sh" 2>> "$LOG")"
-	case "$CHOSEN" in
-		*yes.sh) log "пользователь подтвердил установку" ;;
-		*) log "отменено пользователем"; exit 0 ;;
-	esac
+	bl="$(grep -m1 '^buttonlayout=' "$CFG" 2>/dev/null | cut -d= -f2)"
+	hl="$(grep -m1 '^hintlabels=' "$CFG" 2>/dev/null | cut -d= -f2)"
+	if [ "$bl" = "1" ]; then
+		conf=0; cancel=1
+		if [ "$hl" = "1" ]; then hint=b; else hint=a; fi
+	else
+		conf=1; cancel=0; hint=a
+	fi
+	"$MENU" --mismatch "$PAK" "$conf" "$cancel" "$hint"
+	rc=$?
+	log "mismatch menu rc=$rc"
+	if [ "$rc" = "10" ]; then
+		log "патч обновлён — запускаю новый install.sh"
+		exec "$PAK/install.sh"
+	fi
+	log "установка отменена пользователем"
+	exit 0
 fi
 
 # --- названия инструментов: Tools/map.txt (NX Redux берёт его из папки Tools на карте) ---
@@ -233,6 +245,9 @@ fi
 if grep -q 'Mr712RU' "$BIN" 2>/dev/null && [ -d "$SD/Tools/NX Redux Patch.pak" ]; then
 	rm -rf "$SD/Tools/NX Redux Patch.pak" 2>> "$LOG" && log "ярлык в Инструментах скрыт"
 fi
+
+# файлы старых версий патчера (options.elf и диалоги через него) больше не нужны
+rm -f "$PAK/options.elf" "$PAK/yes.sh" "$PAK/no.sh" "$PAK/warning.bmp" "$PAK/exit.sh"
 
 log "готово, перезагрузка"
 sync
