@@ -167,30 +167,37 @@ if [ ! -d "$STG/.nxredux" ]; then
 fi
 
 NEWVER="$(head -n1 "$STG/.nxredux/version" 2>/dev/null | tr -d ' \t\r\n')"
-if [ -z "$NEWVER" ] || [ "$NEWVER" != "$VER" ]; then
-	log "install: версия в архиве ($NEWVER) не совпала с релизом ($VER)"
-	rm -rf "$STG" "$TMP_ZIP"
-	exit 2
+# Версию задаёт заголовок релиза («Релиз 1.3»), а не файл внутри архива.
+# Если они разошлись (например, тестовый релиз с тем же архивом), всё равно
+# ставим архив, но не подменяем сам update.sh его старой копией.
+MISLABELED=0
+if [ -z "$NEWVER" ]; then
+	MISLABELED=1
+	log "install: в архиве нет version — беру версию из заголовка релиза ($VER)"
+elif [ "$NEWVER" != "$VER" ]; then
+	MISLABELED=1
+	log "install: ВНИМАНИЕ: в архиве version $NEWVER, в заголовке релиза $VER — ставлю $VER"
 fi
 
 # Копируем поверх, но каждый файл сначала удаляем: так работающий сейчас
 # update.sh (и mr712menu) продолжают читаться из старого inode и не ломаются.
 # version кладём последней: если обновление прервётся, версия останется старой
 # и патчер снова предложит обновиться.
+if [ "$MISLABELED" = "1" ] && [ -f "$STG/.nxredux/update.sh" ]; then
+	mv "$STG/.nxredux/update.sh" "$STG/update.sh.keep" 2>/dev/null
+fi
 mv "$STG/.nxredux/version" "$STG/version.last" 2>/dev/null
 if ! copy_tree "$STG/.nxredux" "$PAK"; then
 	log "install: ошибка копирования .nxredux"
 	rm -rf "$STG" "$TMP_ZIP"
 	exit 2
 fi
-if [ -f "$STG/version.last" ]; then
-	rm -f "$PAK/version"
-	cp "$STG/version.last" "$PAK/version" || {
-		log "install: не удалось записать version"
-		rm -rf "$STG" "$TMP_ZIP"
-		exit 2
-	}
-fi
+rm -f "$PAK/version"
+printf '%s\n' "$VER" > "$PAK/version" || {
+	log "install: не удалось записать version"
+	rm -rf "$STG" "$TMP_ZIP"
+	exit 2
+}
 
 PAKDIR="$SD/Tools/NX Redux Patch.pak"
 if [ -d "$PAKDIR" ] && [ -d "$STG/NX Redux Patch.pak" ]; then

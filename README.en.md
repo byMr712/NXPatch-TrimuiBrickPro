@@ -196,7 +196,7 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 ### Update checker
 
-`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.2"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
+`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.2"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. After installation the release title version is written to `version`, so the title is authoritative. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
 
 ## Limitations
 
