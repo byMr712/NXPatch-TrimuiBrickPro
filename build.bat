@@ -1,7 +1,7 @@
 @echo off
 rem ============================================================
-rem  NX PATCH v1.3 for TrimUI Brick Pro - сборка архива для карты
-rem  Результат: builds\NXPatch_v1.3_for_Trimui_Brick_Pro.zip
+rem  NX PATCH v1.2 for TrimUI Brick Pro - сборка архива для карты
+rem  Результат: builds\NXPatch_v1.2_for_Trimui_Brick_Pro.zip
 rem
 rem  Внутри архива: NX Redux Patch.pak\ (ярлык), .nxredux\ (сам патчер)
 rem  и Инструкция_Manual.txt; распаковать в папку Tools на карте.
@@ -10,7 +10,7 @@ rem  Запуск двойным щелчком или: build.bat [-y]
 rem    -y  не ждать нажатия клавиши в конце (для скриптов)
 rem ============================================================
 setlocal EnableExtensions EnableDelayedExpansion
-set "VER=1.3"
+set "VER=1.2"
 set "ROOT=%~dp0"
 set "SRC=%ROOT%port\Tools"
 set "OUT=%ROOT%builds"

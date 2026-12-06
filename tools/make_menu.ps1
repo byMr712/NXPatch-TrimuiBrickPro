@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Ver = '1.3',
+    [string]$Ver = '1.2',
     [string]$FontPath = (Join-Path $PSScriptRoot 'font1.ttf'),
     [string]$OutDir = (Join-Path $PSScriptRoot '..\port\Tools\.nxredux')
 )
@@ -29,8 +29,8 @@ $fTitle  = New-Object System.Drawing.Font($fam, 32, [System.Drawing.FontStyle]::
 $fItem   = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Regular, $px)
 $fSel    = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Bold, $px)
 $fDesc   = New-Object System.Drawing.Font($fam, 21, [System.Drawing.FontStyle]::Regular, $px)
-$fDlgTtl = New-Object System.Drawing.Font($fam, 34, [System.Drawing.FontStyle]::Bold, $px)
-$fDlgMsg = New-Object System.Drawing.Font($fam, 25, [System.Drawing.FontStyle]::Regular, $px)
+$fDlgTtl = New-Object System.Drawing.Font($fam, 42, [System.Drawing.FontStyle]::Bold, $px)
+$fDlgMsg = New-Object System.Drawing.Font($fam, 38, [System.Drawing.FontStyle]::Regular, $px)
 $fBtn    = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Regular, $px)
 $fBtnSel = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Bold, $px)
 $fFoot   = New-Object System.Drawing.Font($fam, 19, [System.Drawing.FontStyle]::Regular, $px)
@@ -153,16 +153,16 @@ foreach ($d in $dialogs) {
     $variants = if ($count -eq 0) { @(0) } else { 0..($count - 1) }
     foreach ($s in $variants) {
         $bmp = New-Frame
-        $g.DrawString($d.title, $fDlgTtl, $white, 60, 56)
-        $g.DrawLine($rule, 60, 128, ($W - 60), 128)
+        $g.DrawString($d.title, $fDlgTtl, $white, 60, 48)
+        $g.DrawLine($rule, 60, 142, ($W - 60), 142)
 
-        $yy = 170
+        $yy = 180
         foreach ($line in (Wrap $d.msg $fDlgMsg 900)) {
             $g.DrawString($line, $fDlgMsg, $white, 60, $yy)
-            $yy += 36
+            $yy += 54
         }
 
-        $y = 450
+        $y = 520
         for ($i = 0; $i -lt $count; $i++) {
             $sel = ($i -eq $s)
             if ($sel) {

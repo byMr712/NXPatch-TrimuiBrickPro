@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-TrimUI_Brick_Pro-blue.svg)
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
 ![Interface](https://img.shields.io/badge/Interface-Russian-blue.svg)
-![Patch](https://img.shields.io/badge/Patch-1.3-blue.svg)
+![Patch](https://img.shields.io/badge/Patch-1.2-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
 A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface into Russian, replaces the boot logo and adds a few menu improvements. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
@@ -14,7 +14,7 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 | :---: | :---: |
 | ![Patcher](images/patch-menu.webp) | ![Main screen](images/main-ui.webp) |
 
-## What's new in 1.3
+## What's new in 1.2
 
 - The patcher checks the firmware version. On anything other than NX Redux 2.5.1
   it shows "This patch does not match this firmware" with **Check for updates**
@@ -25,6 +25,14 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
+- The first row of a console list (the recent game with the arrow) no longer
+  resumes by default: **A** starts the game from the beginning, **Y** continues,
+  just like any other game.
+- After quitting a game the list stays on the item you launched it from instead
+  of jumping back to the "Continue" row at the top. If the game was launched
+  from the "Continue" row, the cursor stays on that row.
+- Entering a console normally always puts the cursor on the first row
+  ("Continue"); the selection no longer drifts on repeated visits.
 
 ## What Does This Patch Do
 
@@ -188,7 +196,7 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 ### Update checker
 
-`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.3"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
+`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.2"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
 
 ## Limitations
 
