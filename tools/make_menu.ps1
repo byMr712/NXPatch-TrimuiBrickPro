@@ -28,7 +28,7 @@ $px = [System.Drawing.GraphicsUnit]::Pixel
 $fTitle  = New-Object System.Drawing.Font($fam, 32, [System.Drawing.FontStyle]::Bold, $px)
 $fItem   = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Regular, $px)
 $fSel    = New-Object System.Drawing.Font($fam, 44, [System.Drawing.FontStyle]::Bold, $px)
-$fDesc   = New-Object System.Drawing.Font($fam, 21, [System.Drawing.FontStyle]::Regular, $px)
+$fDesc   = New-Object System.Drawing.Font($fam, 32, [System.Drawing.FontStyle]::Regular, $px)
 $fDlgTtl = New-Object System.Drawing.Font($fam, 42, [System.Drawing.FontStyle]::Bold, $px)
 $fDlgMsg = New-Object System.Drawing.Font($fam, 38, [System.Drawing.FontStyle]::Regular, $px)
 $fBtn    = New-Object System.Drawing.Font($fam, 40, [System.Drawing.FontStyle]::Regular, $px)
@@ -113,7 +113,7 @@ foreach ($set in @(@('', 'A', 'B'), @('b', 'B', 'A'))) {
         $yy = 500
         foreach ($line in (Wrap $items[$s][1] $fDesc 880)) {
             $g.DrawString($line, $fDesc, $white, 60, $yy)
-            $yy += 30
+            $yy += 42
         }
 
         Draw-Footer "$conf — ВЫБРАТЬ      $back — НАЗАД"
