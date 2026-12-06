@@ -79,6 +79,9 @@ if ($Lang -eq 'en') {
         errTitle = 'Update failed'
         errMsg = 'Check your internet connection and try again. The patch on the card was not changed.'
         retryBtn = 'Retry'
+        msgInstall = 'Installing patch…'
+        msgRemove = 'Removing patch…'
+        msgExit = 'Exiting…'
     }
 } else {
     $T = @{
@@ -114,6 +117,9 @@ if ($Lang -eq 'en') {
         errTitle = 'Не удалось обновиться'
         errMsg = 'Проверьте подключение к интернету и попробуйте ещё раз. Патч на карте не изменён.'
         retryBtn = 'Повторить'
+        msgInstall = 'Установка патча…'
+        msgRemove = 'Удаление патча…'
+        msgExit = 'Выход…'
     }
 }
 
@@ -257,3 +263,21 @@ foreach ($d in $dialogs) {
         Save-Frame $bmp $name
     }
 }
+
+# --- экраны-заставки на время установки/удаления/выхода ---
+# mr712menu требует msg0..2.bmp: без них меню не запускается.
+$msgScreens = @(
+    @{ name='msg0'; text=$T.msgInstall },
+    @{ name='msg1'; text=$T.msgRemove },
+    @{ name='msg2'; text=$T.msgExit }
+)
+$sfMsg = New-Object System.Drawing.StringFormat
+$sfMsg.Alignment = [System.Drawing.StringAlignment]::Center
+$sfMsg.LineAlignment = [System.Drawing.StringAlignment]::Center
+foreach ($m in $msgScreens) {
+    $bmp = New-Frame
+    $rect = [System.Drawing.RectangleF]::new(0, 0, $W, $H)
+    $g.DrawString($m.text, $fDlgMsg, $white, $rect, $sfMsg)
+    Save-Frame $bmp "$($m.name).bmp"
+}
+$sfMsg.Dispose()
