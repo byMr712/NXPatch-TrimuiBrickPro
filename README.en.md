@@ -25,8 +25,9 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - The **Check for updates** menu item does the same on demand. The screen shows
   stages `[===>        ]`; when the download finishes the patch is applied at once.
 - In Consoles, LEFT/RIGHT at the end of the list wraps the selection: from the
-  last console to the first and back, instead of switching tabs. L1/R1 still
-  switch tabs. Works in List, Grid, Carousel and Minimal.
+  last console to the first and back, instead of switching tabs. The wrap does
+  not scroll through the whole list: the view snaps straight to the target
+  console. L1/R1 still switch tabs. Works in List, Grid, Carousel and Minimal.
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
@@ -212,7 +213,7 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 ### Console wrap-around
 
-The horizontal branches that call `GameList_switchTab` for the Consoles tab (List, Grid, Carousel/Backdrop and the vertical Carousel) are redirected to a cave helper. It checks `GameList_lookTab() == MENU_TAB_CONSOLES`, moves `top->selected` by ±1 with wrap-around and updates the `ListWindow`; for other tabs it calls the original `GameList_switchTab`. L1/R1 call sites are untouched.
+The horizontal branches that call `GameList_switchTab` for the Consoles tab (List, Grid, Carousel/Backdrop and the vertical Carousel) are redirected to a cave helper. It checks `GameList_lookTab() == MENU_TAB_CONSOLES`, moves `top->selected` by ±1 with wrap-around and updates the `ListWindow`; for other tabs it calls the original `GameList_switchTab`. On a wrap it also snaps the view state (`pos_from`/`pos_to` of the Carousel, `seen_top` of the Grid) so the whole list is not animated through. L1/R1 call sites are untouched.
 
 ### Update checker
 

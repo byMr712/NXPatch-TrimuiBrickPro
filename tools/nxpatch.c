@@ -403,12 +403,14 @@ static void build_console_hwrap(void) {
     hwrap_va = cave_vaddr + cave_len;
 
     size_t no_wrap[4]; int nw = 0;
-    size_t dirty_cbz, restore;
+    size_t dirty_cbz, restore, snap_cbz, after_snap;
+    size_t w_gt, w_lt, w_set, w_after_branch, w_after;
 
     e_stp_pre(29, 30, 31, -2);
     e_stp_pre(19, 20, 31, -2);
     e_stp_pre(21, 22, 31, -2);
     e_stp_pre(23, 24, 31, -2);
+    e_stp_pre(25, 26, 31, -2);
     e_mov(19, 0);                 /* delta */
     e_mov(20, 1);                 /* dirty */
     e_bl(A_LOOKTAB);
@@ -427,6 +429,7 @@ static void build_console_hwrap(void) {
     no_wrap[nw++] = cb_off;
     e_bcond(13, 0);               /* b.le -> no_wrap */
     e_ldr_w(24, 21, 0x8c);        /* sel */
+    e_mov(22, 24);                /* old */
     e_add_w_reg(24, 24, 19);      /* sel += delta */
     e_cmp_i(24, 0);
     e_bcond(10, cbpc() + 8);      /* b.ge over add */
@@ -434,6 +437,19 @@ static void build_console_hwrap(void) {
     e_cmp_r(24, 23);
     e_bcond(11, cbpc() + 8);      /* b.lt over sub */
     e_sub_w_reg(24, 24, 23);      /* sel -= n */
+
+    /* wrap = |new - old| > 1 */
+    e_movi(26, 0);
+    e_sub_w_reg(25, 24, 22);
+    e_cmp_i(25, 1);
+    w_gt = cb_off; e_bcond(12, 0);      /* b.gt set_wrap */
+    e_add_w(25, 25, 1);
+    e_cmp_i(25, 0);
+    w_lt = cb_off; e_bcond(11, 0);      /* b.lt set_wrap */
+    w_after_branch = cb_off; e_bcond(14, 0); /* b.al after_wrap */
+    w_set = cb_off; e_movi(26, 1);
+    w_after = cb_off;
+
     e_str_w(24, 21, 0x8c);        /* top->selected = sel */
     e_bl(A_HW_ROWCOUNT);
     e_mov(1, 0);                  /* row_count */
@@ -447,7 +463,26 @@ static void build_console_hwrap(void) {
     e_movi(0, 1);
     e_strb(0, 20, 0);             /* *dirty = 1 */
 
+    /* A wrap is not a row step: snap the views to the new console instead of
+     * scrolling through the whole list. */
+    snap_cbz = cb_off;
+    e_cbz_x(26, 0, 0);            /* cbz x26 -> after_snap */
+    cb32(0x1E220300);             /* scvtf s0, w24 */
+    /* Carousel / Backdrop */
+    e_adrp(1, 0x53e000);
+    e_movi(2, 0); e_strb(2, 1, 0x280);   /* slide_tw.active = false */
+    e_str_w(0, 1, 0x288); e_str_w(0, 1, 0x28c); /* pos_from = pos_to = sel */
+    /* Vertical Carousel */
+    e_adrp(1, 0x50f000);
+    e_movi(2, 0); e_strb(2, 1, 0xb40);
+    e_str_w(0, 1, 0xb30); e_str_w(0, 1, 0xb34);
+    /* Grid: seen_top = 0 forces syncList to snap once */
+    e_adrp(1, 0x563000);
+    e_movi(2, 0); e_str_w(2, 1, 0xb60);
+    after_snap = cb_off;
+
     restore = cb_off;
+    e_ldp_post(26, 25, 31, 2);
     e_ldp_post(24, 23, 31, 2);
     e_ldp_post(22, 21, 31, 2);
     e_ldp_post(20, 19, 31, 2);
@@ -457,6 +492,7 @@ static void build_console_hwrap(void) {
     size_t no_wrap_off = cb_off;
     e_mov(0, 19);
     e_mov(1, 20);
+    e_ldp_post(26, 25, 31, 2);
     e_ldp_post(24, 23, 31, 2);
     e_ldp_post(22, 21, 31, 2);
     e_ldp_post(20, 19, 31, 2);
@@ -466,6 +502,10 @@ static void build_console_hwrap(void) {
     for (int i = 0; i < nw; i++)
         cb_set_branch(no_wrap[i], cave_vaddr + no_wrap_off);
     cb_set_branch(dirty_cbz, cave_vaddr + restore);
+    cb_set_bcond(w_gt, cave_vaddr + w_set);
+    cb_set_bcond(w_lt, cave_vaddr + w_set);
+    cb_set_bcond(w_after_branch, cave_vaddr + w_after);
+    cb_set_branch(snap_cbz, cave_vaddr + after_snap);
 
     hwrap_built = 1;
     cave_len = cb_off;
