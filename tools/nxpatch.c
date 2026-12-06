@@ -364,7 +364,136 @@ static int fix_grid_wrap(uint8_t *code, uint64_t len, uint64_t taddr) {
     return 0;
 }
 static int allow_relax;
-static int no_cs, no_grid, no_date, no_hint; /* отладочные переключатели фич */
+static int no_cs, no_grid, no_date, no_hint, no_hwrap; /* отладочные переключатели фич */
+
+/* ==================== Зацикливание консолей по LEFT/RIGHT ====================
+ * На главной в «Консолях» горизонтальный край списка сейчас переключает
+ * вкладку (Home/Collections/Tools). Для вкладки Consoles вместо этого
+ * двигаем выбор на один пункт с переходом через край. Патчим только
+ * вызовы switchTab из горизонтальных веток List/Grid/Row/Stack; L1/R1
+ * (фиксированное направление) не трогаем. */
+#define A_LOOKTAB      0x496f50ULL  /* GameList_lookTab() */
+#define A_HW_ROWCOUNT  0x497ad0ULL  /* GameList_rowCount() */
+#define A_LWSEL        0x492170ULL  /* ListWindow_selectAtTop(...) */
+#define A_SWITCHTAB    0x4169b0ULL  /* GameList_switchTab(delta, dirty) */
+#define A_NEXTUI_TOP   0x4d8da0ULL  /* Directory* top */
+static uint64_t hwrap_va;
+static int hwrap_built, hwrap_patched;
+
+static void cb_set_bcond(size_t off, uint64_t target) {
+    int64_t d = (int64_t)target - (int64_t)(cave_vaddr + off);
+    uint32_t w = rd32(cave + off);
+    wr32(cave + off, (w & 0xFF00001Fu) | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5));
+}
+static void cb_set_branch(size_t off, uint64_t target) {
+    uint32_t w = rd32(cave + off);
+    if ((w & 0xFF000000u) == 0x54000000u) { cb_set_bcond(off, target); return; }
+    int64_t d = (int64_t)target - (int64_t)(cave_vaddr + off);
+    wr32(cave + off, (w & 0xFF00001Fu) | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5));
+}
+static void e_cbz_x(int rt, uint64_t target, int nz) {
+    int64_t d = (int64_t)target - (int64_t)cbpc();
+    cb32((nz ? 0xB5000000u : 0xB4000000u) | (((uint32_t)((d >> 2) & 0x7FFFF)) << 5) | (uint32_t)rt);
+}
+
+static void build_console_hwrap(void) {
+    if (hwrap_built || no_hwrap) return;
+    while (cave_len % 8) cave[cave_len++] = 0;
+    cb_off = cave_len;
+    hwrap_va = cave_vaddr + cave_len;
+
+    size_t no_wrap[4]; int nw = 0;
+    size_t dirty_cbz, restore;
+
+    e_stp_pre(29, 30, 31, -2);
+    e_stp_pre(19, 20, 31, -2);
+    e_stp_pre(21, 22, 31, -2);
+    e_stp_pre(23, 24, 31, -2);
+    e_mov(19, 0);                 /* delta */
+    e_mov(20, 1);                 /* dirty */
+    e_bl(A_LOOKTAB);
+    e_cmp_i(0, 1);                /* MENU_TAB_CONSOLES */
+    no_wrap[nw++] = cb_off;
+    e_bcond(1, 0);                /* b.ne -> no_wrap */
+    e_adrp(21, A_NEXTUI_TOP & ~(uint64_t)0xFFF);
+    e_ldr_x(21, 21, (uint32_t)(A_NEXTUI_TOP & 0xFFF));
+    no_wrap[nw++] = cb_off;
+    e_cbz_x(21, 0, 0);            /* cbz x21 */
+    e_ldr_x(22, 21, 0x10);        /* top->entries */
+    no_wrap[nw++] = cb_off;
+    e_cbz_x(22, 0, 0);            /* cbz x22 */
+    e_ldr_w(23, 22, 0);           /* n */
+    e_cmp_i(23, 0);
+    no_wrap[nw++] = cb_off;
+    e_bcond(13, 0);               /* b.le -> no_wrap */
+    e_ldr_w(24, 21, 0x8c);        /* sel */
+    e_add_w_reg(24, 24, 19);      /* sel += delta */
+    e_cmp_i(24, 0);
+    e_bcond(10, cbpc() + 8);      /* b.ge over add */
+    e_add_w_reg(24, 24, 23);      /* sel += n */
+    e_cmp_r(24, 23);
+    e_bcond(11, cbpc() + 8);      /* b.lt over sub */
+    e_sub_w_reg(24, 24, 23);      /* sel -= n */
+    e_str_w(24, 21, 0x8c);        /* top->selected = sel */
+    e_bl(A_HW_ROWCOUNT);
+    e_mov(1, 0);                  /* row_count */
+    e_mov(0, 23);                 /* n */
+    e_mov(2, 24);                 /* selected */
+    e_addi(3, 21, 0x90);          /* &top->start */
+    e_addi(4, 21, 0x94);          /* &top->end */
+    e_bl(A_LWSEL);
+    dirty_cbz = cb_off;
+    e_cbz_x(20, 0, 0);            /* cbz x20 -> restore */
+    e_movi(0, 1);
+    e_strb(0, 20, 0);             /* *dirty = 1 */
+
+    restore = cb_off;
+    e_ldp_post(24, 23, 31, 2);
+    e_ldp_post(22, 21, 31, 2);
+    e_ldp_post(20, 19, 31, 2);
+    e_ldp_post(29, 30, 31, 2);
+    e_ret();
+
+    size_t no_wrap_off = cb_off;
+    e_mov(0, 19);
+    e_mov(1, 20);
+    e_ldp_post(24, 23, 31, 2);
+    e_ldp_post(22, 21, 31, 2);
+    e_ldp_post(20, 19, 31, 2);
+    e_ldp_post(29, 30, 31, 2);
+    e_b(A_SWITCHTAB);
+
+    for (int i = 0; i < nw; i++)
+        cb_set_branch(no_wrap[i], cave_vaddr + no_wrap_off);
+    cb_set_branch(dirty_cbz, cave_vaddr + restore);
+
+    hwrap_built = 1;
+    cave_len = cb_off;
+    while (cave_len % 8) cave[cave_len++] = 0;
+}
+
+static int patch_console_hwrap(uint8_t *code, uint64_t len, uint64_t taddr) {
+    if (!hwrap_va) return 0;
+    static const uint64_t sites[] = {
+        0x41ebb8ULL, /* RowView / Carousel: край ряда */
+        0x41edf8ULL, /* Grid: край строки */
+        0x41ef44ULL, /* List / Minimal: LEFT/RIGHT */
+        0x420284ULL, /* StackView (вертикальный Carousel), ветка 1 */
+        0x420538ULL  /* StackView (вертикальный Carousel), ветка 2 */
+    };
+    int n = 0;
+    for (size_t i = 0; i < sizeof(sites) / sizeof(sites[0]); i++) {
+        uint64_t site = sites[i];
+        if (site < taddr || site + 4 > taddr + len) continue;
+        size_t off = (size_t)(site - taddr);
+        if (rd32(code + off) != enc_bl(site, A_SWITCHTAB)) continue;
+        uint32_t b = enc_bl(site, hwrap_va);
+        if (!b) continue;
+        wr32(code + off, b);
+        n++;
+    }
+    return n;
+}
 
 static void e_ldrb_reg(int rt, int rn, int rm) {
     cb32(0x38600800u | ((uint32_t)rm << 16) | (3u << 13) | ((uint32_t)rn << 5) | (uint32_t)rt);
@@ -2071,6 +2200,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[a], "--settings-entry")) se_entry = 1;
         else if (!strcmp(argv[a], "--no-cs")) no_cs = 1;
         else if (!strcmp(argv[a], "--no-grid")) no_grid = 1;
+        else if (!strcmp(argv[a], "--no-hwrap")) no_hwrap = 1;
         else if (!strcmp(argv[a], "--no-date")) no_date = 1;
         else if (!strcmp(argv[a], "--no-hint")) no_hint = 1;
     }
@@ -2276,6 +2406,9 @@ int main(int argc, char **argv) {
         grid_down_va = cave_vaddr + grid_down_off;
     }
 
+    /* ---- зацикливание консолей по LEFT/RIGHT ---- */
+    build_console_hwrap();
+
     /* ---- «Поиск игры в консоли»: пункт меню, обработчик, фильтр ---- */
 #ifdef CS_CONSOLE_SEARCH
     cs_built = no_cs ? 0 : build_console_search();
@@ -2439,9 +2572,10 @@ int main(int argc, char **argv) {
         if (!apply_settings_entry()) die("settings entry: call site not found (другая прошивка?)");
     }
     grid_wrapped = no_grid ? 0 : fix_grid_wrap(code, code_len, text->addr);
+    hwrap_patched = no_hwrap ? 0 : patch_console_hwrap(code, code_len, text->addr);
     cs_patched = cs_built ? patch_console_search() : 0;
     kb_patched = kb_built ? patch_kb_tweaks() : 0;
-    if (copies == 0 && !grid_wrapped && !cs_patched && !date_copies && !select_hint && !se_entry) cave_len = cave_len_strings; /* кейв не понадобился */
+    if (copies == 0 && !grid_wrapped && !hwrap_patched && !cs_patched && !date_copies && !select_hint && !se_entry) cave_len = cave_len_strings; /* кейв не понадобился */
     insert_size = align_up(cave_len, 0x10000);
     cave_ext = insert_size < (rw_page - cave_vaddr) ? insert_size : (rw_page - cave_vaddr);
     if (cave_vaddr + cave_ext < cave_vaddr + cave_len) die("cave does not fit");
@@ -2473,7 +2607,7 @@ int main(int argc, char **argv) {
 
     int missing = 0;
     for (int i = 0; i < mapnum; i++) if (!map[i].found) missing++;
-    printf("OK: %d strings, %d missing, %d adrp+add, %d label copies, grid wrap %d, console search %d, kb %d, date copies %d, select hint %d, cave %zu/%llu, size %zu\n",
-           mapnum - missing, missing, total_pairs, copies, grid_wrapped, cs_patched, kb_patched, date_copies, select_hint, cave_len, (unsigned long long)max_cave, buf_len);
+    printf("OK: %d strings, %d missing, %d adrp+add, %d label copies, grid wrap %d, console hwrap %d, console search %d, kb %d, date copies %d, select hint %d, cave %zu/%llu, size %zu\n",
+           mapnum - missing, missing, total_pairs, copies, grid_wrapped, hwrap_patched, cs_patched, kb_patched, date_copies, select_hint, cave_len, (unsigned long long)max_cave, buf_len);
     return 0;
 }

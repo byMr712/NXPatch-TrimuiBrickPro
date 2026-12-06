@@ -18,12 +18,15 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 
 - The patcher checks the firmware version. On anything other than NX Redux 2.5.1
   it shows "This patch does not match this firmware" with **Check for updates**
-  and **Exit patcher** buttons instead of installing.
+  and **Cancel** buttons instead of installing.
 - On launch the patcher checks for updates silently. When a newer version exists,
   a window with **Download and install** and **Cancel** opens immediately; with no
   update or no internet you just get the menu, with no messages.
 - The **Check for updates** menu item does the same on demand. The screen shows
   stages `[===>        ]`; when the download finishes the patch is applied at once.
+- In Consoles, LEFT/RIGHT at the end of the list wraps the selection: from the
+  last console to the first and back, instead of switching tabs. L1/R1 still
+  switch tabs. Works in List, Grid, Carousel and Minimal.
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
@@ -44,6 +47,8 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - Search within a specific console's game list: in a game list press **MENU** and choose **"Поиск игр по консоли"**.
 - Continue where you left off on each console. The first row in a game list is the game you played last on that console.
 - The Tools list scrolls through the top and bottom edges (wrap-around).
+- In Consoles, LEFT/RIGHT at the end of the list wraps the console selection
+  instead of switching tabs.
 - Update checker: in the patcher menu and in the unsupported-firmware dialog.
 
 ## Screenshots
@@ -204,6 +209,10 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 ### Patcher menu
 
 `mr712menu` is a small SDL2 application that draws pre-rendered BMP frames. The button layout and hint labels are read from `minuisettings.txt` (`buttonlayout`, `hintlabels`), so the menu follows the system settings instead of assuming an Xbox pad.
+
+### Console wrap-around
+
+The horizontal branches that call `GameList_switchTab` for the Consoles tab (List, Grid, Carousel/Backdrop and the vertical Carousel) are redirected to a cave helper. It checks `GameList_lookTab() == MENU_TAB_CONSOLES`, moves `top->selected` by ±1 with wrap-around and updates the `ListWindow`; for other tabs it calls the original `GameList_switchTab`. L1/R1 call sites are untouched.
 
 ### Update checker
 
