@@ -194,4 +194,6 @@ The original interface and firmware belong to the [NX Redux](https://github.com/
 
 ## License
 
-This project is licensed under the **Apache-2.0 License**.
+The project's own code (nxpatch, mr712menu, scripts, menu artwork) is licensed under **Apache-2.0** — see [LICENSE](LICENSE).
+
+The patch ships no NX Redux code or binaries: it edits the files already on the user's card. NX Redux itself ([nx-redux/nx-handheld](https://github.com/nx-redux/nx-handheld)) is **GPL-3.0**, and the binaries modified on the device stay under that license. The English labels in the translation tables (`*.tsv`, `*_strings.json`) are the program's own menu strings used as keys; the Russian text is written for this project.
