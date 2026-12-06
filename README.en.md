@@ -4,18 +4,31 @@
 
 ![Platform](https://img.shields.io/badge/Platform-TrimUI_Brick_Pro-blue.svg)
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
-![Interface](https://img.shields.io/badge/Interface-Russian-blue.svg)
+![Interface RU](https://img.shields.io/badge/Interface-Russian-blue.svg)
+![Interface EN](https://img.shields.io/badge/Interface-English-blue.svg)
 ![Patch](https://img.shields.io/badge/Patch-1.2-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
-A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface into Russian, replaces the boot logo and adds a few menu improvements. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
+A patch for **NX Redux on the TrimUI Brick Pro** that replaces the boot logo, adds a few menu improvements and comes in two builds: **RU** translates the interface into Russian, **EN** keeps the original English interface. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
 
 | Patcher menu | Main screen |
 | :---: | :---: |
 | ![Patcher](images/patch-menu.webp) | ![Main screen](images/main-ui.webp) |
 
+## Two Builds
+
+The release contains two archives with the same features:
+
+| Archive | Interface | Notes |
+| :--- | :--- | :--- |
+| `NXPatch_v1.2_for_Trimui_Brick_Pro_RU.zip` | Russian | Translates `nextui.elf`, `settings.elf` and `minarch.elf`, Russian tool names, **«Патчер NX Redux»** card. |
+| `NXPatch_v1.2_for_Trimui_Brick_Pro_EN.zip` | English | Same features with the original English `nextui.elf`, `settings.elf` and `minarch.elf`; no Russian translation tables, **NX Redux Patcher** card. |
+
+The build language is stored in `Tools/.nxredux/lang`. The updater reads it and downloads only the matching archive (`…_RU.zip` or `…_EN.zip`), so an update never switches the interface language. To switch languages, install the other build's archive over the current one.
+
 ## What's new in 1.2
 
+- The release ships two builds: **RU** with the Russian translation and **EN** with the same features and the original English interface. The install, removal and exit screens also follow the build language.
 - The patcher checks the firmware version. On anything other than NX Redux 2.5.1
   it shows "This patch does not match this firmware" with **Check for updates**
   and **Cancel** buttons instead of installing.
@@ -27,8 +40,8 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 - The patcher no longer depends on `options.elf`: its own menu draws every dialog,
   and updates are fetched and unpacked with tools already present in NX Redux
   (`wget`, `7zzs`).
-- The patcher starts from the **Патчер NX Redux** card in **Tools**; there is no
-  Settings row any more.
+- The patcher starts from the **NX Redux Patcher** card in **Tools** (RU build:
+  **«Патчер NX Redux»**); there is no Settings row any more.
 - The first row of a console list (the recent game with the arrow) no longer
   resumes by default: **A** starts the game from the beginning, **Y** continues,
   just like any other game.
@@ -41,9 +54,9 @@ A patch for **NX Redux on the TrimUI Brick Pro** that translates the interface i
 ## What Does This Patch Do
 
 - Boot logo changed.
-- Firmware translated into Russian.
-- The on-screen keyboard gets button control for "ПРОБЕЛ" (Space) and "ГОТОВО" (Confirm) as L1 and R1 respectively.
-- Search within a specific console's game list: in a game list press **MENU** and choose **"Поиск игр по консоли"**.
+- In the **RU** build, the firmware is translated into Russian; the **EN** build keeps the original English interface.
+- The on-screen keyboard gets button control for Space (L1) and Confirm (R1); the labels follow the build language.
+- Search within a specific console's game list: in a game list press **MENU** and choose **"Search games in console"** (RU build: **«Поиск игр по консоли»**).
 - Continue where you left off on each console. The first row in a game list is the game you played last on that console.
 - The Tools list scrolls through the top and bottom edges (wrap-around).
 - Update checker: in the patcher menu and in the unsupported-firmware dialog.
@@ -111,18 +124,18 @@ The release contains two archives: **`NXPatch_v1.2_for_Trimui_Brick_Pro_RU.zip`*
 
 1. Extract the folders from the [downloaded archive](https://github.com/byMr712/NXPatch-TrimuiBrickPro/releases) into the **Tools** folder on the card with NX Redux — next to `PortMaster.pak` you get:
    ```
-   NX Redux Patch.pak/   the "Патчер NX Redux" card in Tools
+   NX Redux Patch.pak/   the "NX Redux Patcher" card in Tools (RU build: «Патчер NX Redux»)
    .nxredux/             the patcher itself
    ```
    The archive also contains `Инструкция_Manual.txt` with the same note.
 2. Insert the card into the console and power it on.
-3. Open **Tools → Патчер NX Redux**, choose **Install patch** and confirm.
+3. Open **Tools → NX Redux Patcher** (RU build: **Патчер NX Redux**), choose **Install patch** and confirm.
 4. Wait for "Done" — the console reboots by itself.
 
-The patcher stays in **Tools** as the **Патчер NX Redux** card. There is no Settings row; the card stays after installing and after removing the translation, so the patch can be reinstalled at any time.
+The patcher stays in **Tools** as the **NX Redux Patcher** card (RU build: **«Патчер NX Redux»**). There is no Settings row; the card stays after installing and after removing the translation, so the patch can be reinstalled at any time.
 
 > In Simple Mode the Tools tab is hidden — turn Simple Mode off first.
-> A firmware update replaces the system files and the patch stops working, but the **Патчер NX Redux** card in **Tools** and the `Tools/.nxredux` folder stay: start the patcher and install the patch again — the rollback copies are refreshed automatically. Games, saves, settings, collections and `Tools/.nxredux` are not touched by the update; pressing Remove patch after an update is safe — the old backups are never written over the new firmware.
+> A firmware update replaces the system files and the patch stops working, but the **NX Redux Patcher** card in **Tools** (RU build: **«Патчер NX Redux»**) and the `Tools/.nxredux` folder stay: start the patcher and install the patch again — the rollback copies are refreshed automatically. Games, saves, settings, collections and `Tools/.nxredux` are not touched by the update; pressing Remove patch after an update is safe — the old backups are never written over the new firmware.
 > If the previous Ports-based version is still on the card, its files are cleaned up on the first install — the backups are carried over into the pak.
 
 Safety: the installation stores `nextui.elf.before`, `settings.elf.before` and `minarch.elf.before`; the rollback uses them.
@@ -145,11 +158,11 @@ it stays in place.
 
 ## Removal
 
-1. Open **Tools → Патчер NX Redux**.
+1. Open **Tools → NX Redux Patcher** (RU build: **Патчер NX Redux**).
 2. Choose **Remove patch**.
 3. Reboot.
 
-Everything the patch adds is rolled back: the official `nextui.elf`, `settings.elf` and `minarch.elf`, the original boot logo, the Russian tool names (`Tools/map.txt` goes back to your own file or is deleted) and the logo the patch added to the Settings list. The **Патчер NX Redux** card in Tools stays, so the patch can be installed again from there.
+Everything the patch adds is rolled back: the official `nextui.elf`, `settings.elf` and `minarch.elf`, the original boot logo, the tool names the patch writes (`Tools/map.txt` goes back to your own file or is deleted) and the logo the patch added to the Settings list. The **NX Redux Patcher** card in Tools (RU build: **«Патчер NX Redux»**) stays, so the patch can be installed again from there.
 
 ## How It Works (For Developers)
 
@@ -162,7 +175,7 @@ The patch does not rebuild NX Redux; it edits machine code inside the ELF files.
 - `ADRP + ADD` pairs (including chained `ADD`s and non-chained `add Xd, Xbase, #imm`);
 - eight-byte pointers in string tables.
 
-The original strings stay in the file, which is why English labels are still visible in `strings`, while the interface already uses the Russian ones. Patched files are marked with `Mr712RU`; applying the patch twice returns code 2 ("already patched").
+The original strings stay in the file, which is why English labels are still visible in `strings`, while in the **RU** build the interface already uses the Russian ones. Patched files are marked with `Mr712RU`; applying the patch twice returns code 2 ("already patched").
 
 ### Tool names
 
@@ -172,7 +185,7 @@ The Tools tab names are not compiled into the binary: NX Redux reads them from `
 
 The MENU overlay is drawn by the shared frontend `minarch.elf` in `.system/bin`, not by NX Redux. The patch translates its strings with the same `nxpatch` (a separate `minarch.tsv`), keeping the original as `minarch.elf.before`; removal restores it.
 
-The Frontend, Shaders, Controls and Shortcuts submenus are translated inside. For strings that double as config keys, a separate `minarch_display.tsv` table swaps only the display pointers (`labels`, shortcut names, `button_labels`); the stored values stay English, so settings and button bindings keep working and a stock build can read the configs after removal. "Core Options" is the exception: only its title is translated, the items and values come from the core. The Controls button names (A Button, A Turbo, ...) also come from the core and stay as reported.
+In the **RU** build, the Frontend, Shaders, Controls and Shortcuts submenus are translated inside; the **EN** build leaves them in English. For strings that double as config keys, a separate `minarch_display.tsv` table swaps only the display pointers (`labels`, shortcut names, `button_labels`); the stored values stay English, so settings and button bindings keep working and a stock build can read the configs after removal. "Core Options" is the exception: only its title is translated, the items and values come from the core. The Controls button names (A Button, A Turbo, ...) also come from the core and stay as reported.
 
 ### Relative dates ("Today", "Yesterday")
 
