@@ -210,8 +210,17 @@ int main(int argc, char **argv) {
         logmsg("inotify_init failed: %s", strerror(errno));
     }
     const int use_inotify = (ifd >= 0 && wd >= 0);
-    logmsg("start: inotify=%d grace=%dms node=%s state=%d",
-           use_inotify, g_grace_ms, g_mute_path, read_mute());
+    /* Wake instantly on external writes to the mute node (volume keys,
+     * libmsettings) instead of polling it every 50 ms. Only write events
+     * are watched, so our own reads do not generate events. */
+    int mute_wd = -1;
+    if (use_inotify) {
+        mute_wd = inotify_add_watch(ifd, g_mute_path, IN_MODIFY | IN_CLOSE_WRITE);
+        if (mute_wd < 0)
+            logmsg("inotify_add_watch(%s) failed: %s", g_mute_path, strerror(errno));
+    }
+    logmsg("start: inotify=%d mute_watch=%d grace=%dms node=%s state=%d",
+           use_inotify, mute_wd >= 0, g_grace_ms, g_mute_path, read_mute());
 
     int node = read_mute();
     if (node < 0) {
@@ -239,10 +248,12 @@ int main(int argc, char **argv) {
     char evbuf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
 
     while (!g_stop) {
-        int timeout = 50;
+        int timeout;
+        if (!use_inotify || mute_wd < 0) timeout = 50; /* poll fallback */
+        else timeout = (openers > 0) ? 1000 : -1;      /* idle: only events */
         if (mute_at) {
             long long d = mute_at - now_ms();
-            timeout = d <= 0 ? 0 : (d > 50 ? 50 : (int)d);
+            timeout = d <= 0 ? 0 : (int)d;
         }
 
         if (use_inotify) {
@@ -255,6 +266,7 @@ int main(int argc, char **argv) {
                     for (char *p = evbuf; p < evbuf + len; ) {
                         struct inotify_event *ev = (struct inotify_event *)p;
                         p += sizeof(struct inotify_event) + ev->len;
+                        if (ev->wd == mute_wd) continue; /* handled below */
                         if (ev->mask & IN_Q_OVERFLOW) {
                             int st = status_active();
                             if (st >= 0) {
@@ -359,7 +371,7 @@ int main(int argc, char **argv) {
                 int st = status_active();
                 if (st == 0) {
                     if (openers > 0) {
-                        if (++closed_seen >= 3) {
+                        if (++closed_seen >= 2) {
                             openers = 0;
                             closed_seen = 0;
                             logmsg("reconcile: pcm closed");

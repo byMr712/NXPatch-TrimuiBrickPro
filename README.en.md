@@ -31,6 +31,7 @@ The build language is stored in `Tools/.nxredux/lang`. The updater reads it and 
 - The constant faint hiss from the speaker at idle is gone. On the Brick Pro the amplifier stayed powered while nothing was playing, exposing the analog noise floor. A small `spkguard` daemon (installed into `.system/bin/` and started from `auto.sh`) mutes the amplifier about 0.7 s after audio stops and unmutes it the moment playback starts.
 - Raising the volume from zero while idle now re-mutes the amplifier immediately (no 0.7 s grace period), so the hiss does not come back. The post-playback grace period remains to avoid clicks between tracks.
 - Added reconciliation of the PCM state against the kernel (fallback for missed `inotify` events and queue overflows), so the guard can no longer get stuck thinking audio is still playing.
+- When idle, `spkguard` does not poll on a timer; it waits for events (`inotify` on the PCM device and the mute node): zero wakeups, ~4 KB RAM, one thread.
 - A user mute (volume 0) is never overridden. Removing the patch restores the original `auto.sh` and deletes the daemon and binary.
 
 ## What's new in 1.2
