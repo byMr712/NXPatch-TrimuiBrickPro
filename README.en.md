@@ -6,7 +6,7 @@
 ![NX Redux](https://img.shields.io/badge/NX_Redux-2.5.1-blue.svg)
 ![Interface RU](https://img.shields.io/badge/Interface-Russian-blue.svg)
 ![Interface EN](https://img.shields.io/badge/Interface-English-blue.svg)
-![Patch](https://img.shields.io/badge/Patch-1.4-blue.svg)
+![Patch](https://img.shields.io/badge/Patch-1.3-blue.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
 A patch for **NX Redux on the TrimUI Brick Pro** that replaces the boot logo, adds a few menu improvements and comes in two builds: **RU** translates the interface into Russian, **EN** keeps the original English interface. The patch is applied on the fly to the already installed `nextui.elf` / `settings.elf` and can be removed just as easily.
@@ -21,18 +21,17 @@ The release contains two archives with the same features:
 
 | Archive | Interface | Notes |
 | :--- | :--- | :--- |
-| `NXPatch_v1.4_for_Trimui_Brick_Pro_RU.zip` | Russian | Translates `nextui.elf`, `settings.elf` and `minarch.elf`, Russian tool names, **«Патчер NX Redux»** card. |
-| `NXPatch_v1.4_for_Trimui_Brick_Pro_EN.zip` | English | Same features with the original English `nextui.elf`, `settings.elf` and `minarch.elf`; no Russian translation tables, **NX Redux Patcher** card. |
+| `NXPatch_v1.3_for_Trimui_Brick_Pro_RU.zip` | Russian | Translates `nextui.elf`, `settings.elf` and `minarch.elf`, Russian tool names, **«Патчер NX Redux»** card. |
+| `NXPatch_v1.3_for_Trimui_Brick_Pro_EN.zip` | English | Same features with the original English `nextui.elf`, `settings.elf` and `minarch.elf`; no Russian translation tables, **NX Redux Patcher** card. |
 
 The build language is stored in `Tools/.nxredux/lang`. The updater reads it and downloads only the matching archive (`…_RU.zip` or `…_EN.zip`), so an update never switches the interface language. To switch languages, install the other build's archive over the current one.
 
-## What's new in 1.4
+## What's new in 1.3
 
-- `spkguard` now re-mutes the amplifier immediately when the volume is raised from zero while idle (previously there was a ~0.7 s delay during which the hiss was audible again). The post-playback grace period remains to avoid clicks between tracks.
+- The constant faint hiss from the speaker at idle is gone. On the Brick Pro the amplifier stayed powered while nothing was playing, exposing the analog noise floor. A small `spkguard` daemon (installed into `.system/bin/` and started from `auto.sh`) mutes the amplifier about 0.7 s after audio stops and unmutes it the moment playback starts.
+- Raising the volume from zero while idle now re-mutes the amplifier immediately (no 0.7 s grace period), so the hiss does not come back. The post-playback grace period remains to avoid clicks between tracks.
 - Added reconciliation of the PCM state against the kernel (fallback for missed `inotify` events and queue overflows), so the guard can no longer get stuck thinking audio is still playing.
-
-
-- The constant faint hiss from the speaker at idle is gone. On the Brick Pro the amplifier stayed powered while nothing was playing, exposing the analog noise floor. A small `spkguard` daemon (installed into `.system/bin/` and started from `auto.sh`) now mutes the amplifier about 0.7 s after audio stops and unmutes it the moment playback starts. A user mute (volume 0) is never overridden. Removing the patch restores the original `auto.sh` and deletes the daemon and binary.
+- A user mute (volume 0) is never overridden. Removing the patch restores the original `auto.sh` and deletes the daemon and binary.
 
 ## What's new in 1.2
 
@@ -129,7 +128,7 @@ The Tools, Consoles and Collections grids wrap: down on the last row goes to the
 
 ## Installation
 
-The release contains two archives: **`NXPatch_v1.4_for_Trimui_Brick_Pro_RU.zip`** with the Russian translation and **`NXPatch_v1.4_for_Trimui_Brick_Pro_EN.zip`** with the same features but the original English interface. The updater downloads the archive matching the installed build, so install and update the one you already use.
+The release contains two archives: **`NXPatch_v1.3_for_Trimui_Brick_Pro_RU.zip`** with the Russian translation and **`NXPatch_v1.3_for_Trimui_Brick_Pro_EN.zip`** with the same features but the original English interface. The updater downloads the archive matching the installed build, so install and update the one you already use.
 
 1. Extract the folders from the [downloaded archive](https://github.com/byMr712/NXPatch-TrimuiBrickPro/releases) into the **Tools** folder on the card with NX Redux — next to `PortMaster.pak` you get:
    ```
@@ -229,7 +228,7 @@ Screenshots of the keyboard and results are in the [Screenshots](#screenshots) s
 
 ### Update checker
 
-`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.4"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. After installation the release title version is written to `version`, so the title is authoritative. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
+`update.sh` fetches `releases/latest` with the `wget` shipped by NX Redux (and its CA bundle), takes the version from the release title ("Релиз 1.3"), compares it with the `version` file in the pack, downloads the zip asset, verifies its sha256 and unpacks it with `7zzs.aarch64` into a staging folder. After installation the release title version is written to `version`, so the title is authoritative. Files are copied after an explicit `rm`, so the running scripts and menu keep working. `options.elf` and `show2.elf` are no longer used.
 
 ## Limitations
 
