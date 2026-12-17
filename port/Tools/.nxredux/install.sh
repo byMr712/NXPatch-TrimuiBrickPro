@@ -288,6 +288,50 @@ chmod +x "$SHORTCUT/launch.sh" 2>/dev/null
 # файлы старых версий патчера (options.elf и диалоги через него) больше не нужны
 rm -f "$PAK/options.elf" "$PAK/yes.sh" "$PAK/no.sh" "$PAK/warning.bmp" "$PAK/exit.sh"
 
+# --- speaker guard: тишина в динамике Brick Pro, когда ничего не играет ---
+# Штатный сторож из audiomon.elf работает только на tg5050, а на Brick Pro
+# усилитель остаётся включённым, и слышно тихое шипение. spkguard глушит
+# усилитель (/sys/class/speaker/mute) в простое и включает обратно при
+# открытии PCM. Автозапуск — блок в auto.sh; исходник сохраняется в
+# auto.sh.before и возвращается в remove.sh.
+SPKG="$SD/.system/bin/spkguard"
+AUTO="$SD/.userdata/tg5040/auto.sh"
+AUTOBAK="$PAK/auto.sh.before"
+if [ -f "$PAK/spkguard" ] && [ -e /sys/class/speaker/mute ]; then
+	killall spkguard 2>/dev/null
+	sleep 1
+	if cp "$PAK/spkguard" "$SPKG.new" && mv -f "$SPKG.new" "$SPKG" && chmod +x "$SPKG"; then
+		log "spkguard установлен"
+	else
+		log "ОШИБКА: не удалось установить spkguard"
+		rm -f "$SPKG.new"
+	fi
+	mkdir -p "$SD/.userdata/tg5040" 2>> "$LOG"
+	if [ ! -f "$AUTOBAK" ]; then
+		if [ -f "$AUTO" ]; then cp "$AUTO" "$AUTOBAK" 2>> "$LOG"; else printf '#!/bin/sh\n' > "$AUTOBAK"; fi
+	fi
+	if [ -f "$AUTO" ]; then
+		awk '/^# >>> nxredux spkguard >>>$/{s=1;next} /^# <<< nxredux spkguard <<<$/{s=0;next} !s{print}' "$AUTO" > /tmp/nx_auto_old.txt
+	else
+		: > /tmp/nx_auto_old.txt
+	fi
+	{
+		printf '#!/bin/sh\n'
+		printf '# >>> nxredux spkguard >>>\n'
+		printf '[ -x "%s" ] && "%s" >/dev/null 2>&1\n' "$SPKG" "$SPKG"
+		printf '# <<< nxredux spkguard <<<\n'
+		awk 'NR==1 && /^#!/{next} {print}' /tmp/nx_auto_old.txt
+	} > /tmp/nx_auto_new.txt
+	if cp /tmp/nx_auto_new.txt "$AUTO.new" && mv -f "$AUTO.new" "$AUTO" && chmod +x "$AUTO"; then
+		sync
+		log "auto.sh: автозапуск spkguard прописан"
+	else
+		log "ОШИБКА: не удалось обновить auto.sh"
+		rm -f "$AUTO.new"
+	fi
+	rm -f /tmp/nx_auto_old.txt /tmp/nx_auto_new.txt
+fi
+
 log "готово, перезагрузка"
 sync
 sleep 1

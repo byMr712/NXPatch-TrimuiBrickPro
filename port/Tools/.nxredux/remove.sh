@@ -138,6 +138,26 @@ fi
 # логотипы в списке Settings: убран только добавленный патчем (см. выше)
 
 log "готово, перезагрузка"
+# --- speaker guard: остановить, убрать автозапуск и вернуть усилитель ---
+SPKG="$SD/.system/bin/spkguard"
+AUTO="$SD/.userdata/tg5040/auto.sh"
+AUTOBAK="$PAK/auto.sh.before"
+killall spkguard 2>/dev/null
+sleep 1
+if [ -f "$AUTO" ] && grep -q '^# >>> nxredux spkguard >>>$' "$AUTO"; then
+	if [ -f "$AUTOBAK" ]; then
+		if cp "$AUTOBAK" "$AUTO" 2>> "$LOG"; then log "auto.sh: возвращён исходный файл"; fi
+	else
+		awk '/^# >>> nxredux spkguard >>>$/{s=1;next} /^# <<< nxredux spkguard <<<$/{s=0;next} !s{print}' "$AUTO" > /tmp/nx_auto_rem.txt
+		if mv -f /tmp/nx_auto_rem.txt "$AUTO" 2>> "$LOG"; then log "auto.sh: блок spkguard удалён"; fi
+	fi
+	chmod +x "$AUTO" 2>/dev/null
+fi
+rm -f "$AUTOBAK" "$SPKG" "$SPKG.new" /tmp/spkguard.muted
+if [ -e /sys/class/speaker/mute ]; then
+	echo 0 > /sys/class/speaker/mute 2>/dev/null
+fi
+
 sync
 sleep 1
 reboot

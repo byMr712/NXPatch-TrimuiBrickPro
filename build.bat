@@ -1,10 +1,10 @@
 @echo off
 rem ============================================================
-rem  NX PATCH v1.2 for TrimUI Brick Pro - build two archives
+rem  NX PATCH v1.3 for TrimUI Brick Pro - build two archives
 rem
 rem  Output:
-rem    builds\NXPatch_v1.2_for_Trimui_Brick_Pro_RU.zip
-rem    builds\NXPatch_v1.2_for_Trimui_Brick_Pro_EN.zip
+rem    builds\NXPatch_v1.3_for_Trimui_Brick_Pro_RU.zip
+rem    builds\NXPatch_v1.3_for_Trimui_Brick_Pro_EN.zip
 rem  Both are also copied to %USERPROFILE%\Downloads.
 rem
 rem  Archive layout: NX Redux Patch.pak\, .nxredux\, and the manual,
@@ -14,7 +14,7 @@ rem  Usage: build.bat [-y]
 rem    -y  do not pause at the end
 rem ============================================================
 setlocal EnableExtensions EnableDelayedExpansion
-set "VER=1.2"
+set "VER=1.3"
 set "ROOT=%~dp0"
 set "SRC=%ROOT%port\Tools"
 set "OUT=%ROOT%builds"
