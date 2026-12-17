@@ -232,15 +232,17 @@ int main(int argc, char **argv) {
     int guard_muted = (node == 1 && state_exists()) ? 1 : 0; /* our mute still active */
     if (!guard_muted) set_state(0);
     long long mute_at = 0;          /* pending mute deadline, 0 = none */
-    if (openers == 0 && node == 0) mute_at = now_ms() + g_grace_ms;
+    if (openers == 0 && node == 0) mute_at = now_ms() + 50;
 
+    long long last_check = now_ms();
+    int closed_seen = 0;
     char evbuf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
 
     while (!g_stop) {
-        int timeout = 100;
+        int timeout = 50;
         if (mute_at) {
             long long d = mute_at - now_ms();
-            timeout = d <= 0 ? 0 : (d > 100 ? 100 : (int)d);
+            timeout = d <= 0 ? 0 : (d > 50 ? 50 : (int)d);
         }
 
         if (use_inotify) {
@@ -253,6 +255,19 @@ int main(int argc, char **argv) {
                     for (char *p = evbuf; p < evbuf + len; ) {
                         struct inotify_event *ev = (struct inotify_event *)p;
                         p += sizeof(struct inotify_event) + ev->len;
+                        if (ev->mask & IN_Q_OVERFLOW) {
+                            int st = status_active();
+                            if (st >= 0) {
+                                openers = st > 0 ? 1 : 0;
+                                logmsg("inotify overflow: openers=%d", openers);
+                                if (openers == 0) {
+                                    node = read_mute();
+                                    if (node == 0 && !guard_muted)
+                                        mute_at = now_ms() + g_grace_ms;
+                                }
+                            }
+                            continue;
+                        }
                         if (ev->len == 0) continue;
                         if (!is_playback_pcm(ev->name)) continue;
 
@@ -318,9 +333,62 @@ int main(int argc, char **argv) {
             guard_muted = 0;
             set_state(0);
             logmsg("external unmute detected");
+            /* If nothing is playing, this was just the volume control
+             * restoring the amp: mute again right away, don't wait for the
+             * grace period (otherwise the idle hiss is audible again). */
+            if (openers == 0) {
+                if (write_mute(1) == 0) {
+                    guard_muted = 1;
+                    set_state(1);
+                    node = 1;
+                    logmsg("mute: external unmute while idle");
+                } else {
+                    mute_at = now_ms() + g_grace_ms;
+                }
+            }
         }
         if (node == 0 && openers == 0 && !guard_muted && !mute_at)
             mute_at = now_ms() + g_grace_ms;
+
+        /* Safety net for missed inotify events: reconcile the opener count
+         * with the kernel ALSA substream status twice a second. */
+        if (use_inotify) {
+            long long now = now_ms();
+            if (now - last_check >= 500) {
+                last_check = now;
+                int st = status_active();
+                if (st == 0) {
+                    if (openers > 0) {
+                        if (++closed_seen >= 3) {
+                            openers = 0;
+                            closed_seen = 0;
+                            logmsg("reconcile: pcm closed");
+                            node = read_mute();
+                            if (node == 0 && !guard_muted)
+                                mute_at = now + g_grace_ms;
+                        }
+                    } else {
+                        closed_seen = 0;
+                    }
+                } else if (st > 0) {
+                    closed_seen = 0;
+                    if (openers == 0) {
+                        openers = 1;
+                        mute_at = 0;
+                        logmsg("reconcile: pcm active");
+                        node = read_mute();
+                        if (node == 1 && guard_muted && write_mute(0) == 0) {
+                            guard_muted = 0;
+                            set_state(0);
+                            node = 0;
+                            logmsg("unmute: reconcile active");
+                        }
+                    }
+                } else {
+                    closed_seen = 0;
+                }
+            }
+        }
 
         /* Grace timer expired while still idle: mute the amp. */
         if (mute_at && now_ms() >= mute_at) {
