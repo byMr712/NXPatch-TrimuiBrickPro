@@ -10,13 +10,21 @@
  *   - watches /dev/snd (inotify) for playback PCM opens/closes;
  *   - mutes the amp (/sys/class/speaker/mute = 1) after a short grace period
  *     once the last playback stream is closed;
- *   - unmutes it immediately when a playback stream is opened again;
+ *   - unmutes it only while real (non-silent) audio is playing;
+ *   - for dmix streams (default ALSA path) inspects the shared mixed ring
+ *     buffer of the stream owner, so digital silence afterwards (nextui keeps
+ *     its SDL stream open and feeds zeros after resume) stays muted;
  *   - respects external mutes (e.g. user volume = 0 written by nextui/minarch)
  *     and never unmutes a mute it did not set itself;
  *   - restores the amp state on exit.
  *
  * Fallback: if inotify on /dev/snd is unavailable, polls the ALSA substream
  * status file.
+ *
+ * Resume: suspend freezes CLOCK_MONOTONIC but not CLOCK_BOOTTIME; a boottime
+ * jump larger than the monotonic step means the device resumed. On resume the
+ * hardware mute is re-asserted (driver re-applies on every write) and stale
+ * opener state is reconciled.
  *
  * Build (static, no deps):
  *   zig cc -target aarch64-linux-musl -O2 -static -o spkguard spkguard.c
@@ -36,8 +44,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/file.h>
 #include <sys/inotify.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
@@ -63,6 +74,13 @@ static void on_signal(int sig) { (void)sig; g_stop = 1; }
 static long long now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL;
+}
+
+/* Includes time spent suspended, unlike CLOCK_MONOTONIC. */
+static long long boot_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_BOOTTIME, &ts);
     return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL;
 }
 
@@ -121,16 +139,152 @@ static int state_exists(void) {
     return access(STATE_PATH, F_OK) == 0;
 }
 
-/* Fallback: is a playback stream currently open/running? */
-static int status_active(void) {
+/* Is a playback stream currently open/running?
+ * *appl (if non-NULL) gets the appl_ptr value, or -1 when unavailable.
+ * *owner (if non-NULL) gets owner_pid, or -1 when unavailable.
+ * Returns 1 active, 0 closed, -1 error. */
+static int status_info(long long *appl, int *owner) {
     int fd = open(g_status_path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
-    char b[128];
+    char b[512];
     ssize_t n = read(fd, b, sizeof(b) - 1);
     close(fd);
     if (n <= 0) return -1;
     b[n] = 0;
-    return strstr(b, "closed") ? 0 : 1;
+    /* Closed file is just "closed" (lowercase, no "state:" line) on this
+     * kernel; active states are "state: RUNNING", "state: PREPARED", ... */
+    int active = strcasestr(b, "closed") ? 0 : 1;
+    if (appl) {
+        *appl = -1;
+        char *p = strstr(b, "appl_ptr");
+        if (p) {
+            p = strchr(p, ':');
+            if (p) *appl = atoll(p + 1);
+        }
+    }
+    if (owner) {
+        *owner = -1;
+        char *p = strstr(b, "owner_pid");
+        if (p) {
+            p = strchr(p, ':');
+            if (p) *owner = atoi(p + 1);
+        }
+    }
+    return active;
+}
+
+static int status_active(void) {
+    return status_info(NULL, NULL);
+}
+
+/* dmix (the default ALSA path used by nextui, games and music player) exposes
+ * its mixed S16 ring buffer in a shared SYSV mapping inside the stream owner.
+ * Unlike the kernel PCM status (where dmix never updates appl_ptr), the ring
+ * contents tell whether real audio is being played or only digital silence:
+ * nextui keeps its SDL stream open after resume and fills it with zeros, which
+ * keeps the amplifier audible as hiss. We attach the segment read-only once
+ * per stream and scan it directly (no procfs parsing or /proc/pid/mem I/O in
+ * the polling loop). Returns 1 if the ring was read, 0 otherwise. */
+static int g_ring_pid = -1;
+static int g_ring_shmid = -1;
+static void *g_ring_ptr = NULL;
+static size_t g_ring_size = 0;
+
+static void ring_reset(void) {
+    if (g_ring_ptr && g_ring_ptr != (void *)-1) shmdt(g_ring_ptr);
+    g_ring_ptr = NULL;
+    g_ring_size = 0;
+    g_ring_shmid = -1;
+    g_ring_pid = -1;
+}
+
+static int ring_attach(int pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/maps", pid);
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    unsigned long best_lo = 0;
+    size_t best_sz = 0;
+    unsigned long best_key = 0;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        if (!strstr(line, "rw-s")) continue;
+        int is_sysv = strstr(line, "/SYSV") != NULL;
+        if (!is_sysv && !strstr(line, "/dev/shm")) continue;
+        unsigned long a = 0, b = 0;
+        if (sscanf(line, "%lx-%lx", &a, &b) != 2 || b <= a) continue;
+        size_t len = (size_t)(b - a);
+        if (len >= 8192 && len > best_sz) {
+            best_lo = a;
+            best_sz = len;
+            best_key = 0;
+            if (is_sysv) {
+                char *tag = strstr(line, "/SYSV");
+                if (tag) best_key = strtoul(tag + 5, NULL, 16);
+            }
+        }
+    }
+    fclose(f);
+    if (!best_lo || best_sz > (4u << 20)) return 0;
+
+    if (best_key) {
+        int shmid = shmget((key_t)best_key, 0, 0);
+        if (shmid >= 0) {
+            void *ptr = shmat(shmid, NULL, SHM_RDONLY);
+            if (ptr != (void *)-1) {
+                g_ring_pid = pid;
+                g_ring_shmid = shmid;
+                g_ring_ptr = ptr;
+                g_ring_size = best_sz;
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+static int shm_ring_peek(int pid, int *nonzero, unsigned long long *hash) {
+    if (g_ring_pid != pid) {
+        ring_reset();
+        int r = ring_attach(pid);
+        if (r == 0) return 0;
+    }
+    if (g_ring_ptr) {
+        const unsigned char *p = (const unsigned char *)g_ring_ptr;
+        size_t n = g_ring_size;
+        size_t nw = n / 8;
+        const unsigned long long *w = (const unsigned long long *)p;
+        unsigned long long a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+        size_t i = 0;
+        for (; i + 3 < nw; i += 4) {
+            a0 |= w[i];
+            a1 |= w[i + 1];
+            a2 |= w[i + 2];
+            a3 |= w[i + 3];
+        }
+        for (; i < nw; i++) a0 |= w[i];
+        unsigned long long any = a0 | a1 | a2 | a3;
+        for (size_t j = nw * 8; j < n; j++) any |= p[j];
+        if (!any) {
+            *nonzero = 0;
+            *hash = 0;
+            return 1;
+        }
+        unsigned long long h = 1469598103934665603ULL;
+        for (i = 0; i < nw; i++) {
+            h ^= w[i];
+            h *= 1099511628211ULL;
+        }
+        for (size_t j = nw * 8; j < n; j++) {
+            h ^= p[j];
+            h *= 1099511628211ULL;
+        }
+        *nonzero = 1;
+        *hash = h;
+        return 1;
+    }
+    return 0;
 }
 
 /* Inotify name filter: playback PCM device (pcmC0D0p, pcmC0D1p, ...). */
@@ -229,31 +383,43 @@ int main(int argc, char **argv) {
     }
 
     int openers = 0;
-    if (!use_inotify) {
-        int st = status_active();
-        if (st > 0) openers = 1;
-    } else {
-        /* A stream opened before we started won't produce an event. */
-        int st = status_active();
-        if (st > 0) openers = 1;
-    }
+    if (status_active() > 0) openers = 1;
 
     int guard_muted = (node == 1 && state_exists()) ? 1 : 0; /* our mute still active */
     if (!guard_muted) set_state(0);
     long long mute_at = 0;          /* pending mute deadline, 0 = none */
     if (openers == 0 && node == 0) mute_at = now_ms() + 50;
 
+    int audible = 0;                /* real (non-silent) audio in the stream */
+    long long last_audible = 0;
+    long long last_appl = -1;       /* fallback for non-dmix streams */
+    long long ring_hash_since = 0;
+    unsigned long long ring_hash = 0;
+    long long fast_until = now_ms() + 300;
     long long last_check = now_ms();
+    int stream_owner = -1;
+    long long last_status = 0;
     int closed_seen = 0;
+    int mute_dirty = 0;             /* external write to mute node seen */
+    long long prev_boot = boot_ms();
+    long long prev_mono = now_ms();
     char evbuf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
 
     while (!g_stop) {
+        long long now = now_ms();
         int timeout;
-        if (!use_inotify || mute_wd < 0) timeout = 50; /* poll fallback */
-        else timeout = (openers > 0) ? 1000 : -1;      /* idle: only events */
+        if (openers > 0) {
+            if (now < fast_until) timeout = 20;
+            else timeout = audible ? 200 : 80;
+        } else if (!use_inotify || mute_wd < 0) {
+            timeout = 50; /* poll fallback */
+        } else {
+            timeout = 5000; /* idle: events, plus a coarse resume/status tick */
+        }
         if (mute_at) {
-            long long d = mute_at - now_ms();
-            timeout = d <= 0 ? 0 : (int)d;
+            long long d = mute_at - now;
+            if (d < 0) d = 0;
+            if (d < timeout) timeout = (int)d;
         }
 
         if (use_inotify) {
@@ -266,17 +432,20 @@ int main(int argc, char **argv) {
                     for (char *p = evbuf; p < evbuf + len; ) {
                         struct inotify_event *ev = (struct inotify_event *)p;
                         p += sizeof(struct inotify_event) + ev->len;
-                        if (ev->wd == mute_wd) continue; /* handled below */
+                        if (ev->wd == mute_wd) { mute_dirty = 1; continue; } /* handled below */
                         if (ev->mask & IN_Q_OVERFLOW) {
                             int st = status_active();
                             if (st >= 0) {
                                 openers = st > 0 ? 1 : 0;
+                                audible = 0;
+                                last_appl = -1;
+                                ring_hash_since = 0;
+                                ring_hash = 0;
+                                stream_owner = -1;
+                                last_status = 0;
+                                ring_reset();
+                                fast_until = now_ms() + 250;
                                 logmsg("inotify overflow: openers=%d", openers);
-                                if (openers == 0) {
-                                    node = read_mute();
-                                    if (node == 0 && !guard_muted)
-                                        mute_at = now_ms() + g_grace_ms;
-                                }
                             }
                             continue;
                         }
@@ -284,26 +453,30 @@ int main(int argc, char **argv) {
                         if (!is_playback_pcm(ev->name)) continue;
 
                         if (ev->mask & IN_OPEN) {
-                            openers++;
-                            mute_at = 0;
-                            node = read_mute();
-                            if (node == 1 && guard_muted) {
-                                if (write_mute(0) == 0) {
-                                    guard_muted = 0;
-                                    set_state(0);
-                                    node = 0;
-                                    logmsg("unmute: pcm open (openers=%d)", openers);
-                                } else {
-                                    logmsg("unmute failed: %s", strerror(errno));
-                                }
-                            } else {
-                                logmsg("pcm open (openers=%d node=%d guard=%d)",
-                                       openers, node, guard_muted);
+                            if (openers == 0) {
+                                audible = 0;
+                                last_appl = -1;
+                                ring_hash_since = 0;
+                                ring_hash = 0;
+                                stream_owner = -1;
+                                last_status = 0;
+                                ring_reset();
                             }
+                            openers++;
+                            fast_until = now_ms() + 250;
+                            logmsg("pcm open (openers=%d)", openers);
                         } else if (ev->mask & (IN_CLOSE_WRITE | IN_CLOSE_NOWRITE)) {
                             if (openers > 0) openers--;
                             logmsg("pcm close (openers=%d)", openers);
                             if (openers == 0) {
+                                audible = 0;
+                                last_appl = -1;
+                                ring_hash_since = 0;
+                                ring_hash = 0;
+                                last_audible = now_ms();
+                                stream_owner = -1;
+                                last_status = 0;
+                                ring_reset();
                                 node = read_mute();
                                 if (node == 0 && !guard_muted)
                                     mute_at = now_ms() + g_grace_ms;
@@ -323,95 +496,283 @@ int main(int argc, char **argv) {
                 int now_active = (st > 0);
                 if (now_active && openers == 0) {
                     openers = 1;
-                    mute_at = 0;
-                    node = read_mute();
-                    if (node == 1 && guard_muted && write_mute(0) == 0) {
-                        guard_muted = 0;
-                        set_state(0);
-                        node = 0;
-                        logmsg("unmute: status active");
-                    }
+                    audible = 0;
+                    last_appl = -1;
+                    ring_hash_since = 0;
+                    ring_hash = 0;
+                    stream_owner = -1;
+                    last_status = 0;
+                    ring_reset();
+                    fast_until = now_ms() + 250;
+                    logmsg("status active");
                 } else if (!now_active && openers > 0) {
                     openers = 0;
+                    audible = 0;
+                    last_appl = -1;
+                    ring_hash_since = 0;
+                    ring_hash = 0;
+                    last_audible = now_ms();
+                    stream_owner = -1;
+                    last_status = 0;
+                    ring_reset();
                     node = read_mute();
-                    if (node == 0 && !guard_muted) mute_at = now_ms() + g_grace_ms;
+                    if (node == 0 && !guard_muted)
+                        mute_at = now_ms() + g_grace_ms;
+                }
+            }
+        }
+
+        /* Resume detection: CLOCK_BOOTTIME includes suspend, CLOCK_MONOTONIC
+         * does not. A boottime jump far larger than the monotonic step means
+         * the device just woke up. Re-assert the hardware mute (the driver
+         * re-applies the GPIO on every write) and drop stale opener state. */
+        {
+            long long b = boot_ms();
+            long long m = now_ms();
+            if (b - prev_boot > (m - prev_mono) + 150) {
+                logmsg("resume detected (boot +%lldms, mono +%lldms)",
+                       b - prev_boot, m - prev_mono);
+                int st = status_info(NULL, NULL);
+                if (st <= 0) {
+                    if (openers > 0) {
+                        openers = 0;
+                        logmsg("resume: cleared stale openers");
+                    }
+                    audible = 0;
+                    last_appl = -1;
+                    ring_hash_since = 0;
+                    ring_hash = 0;
+                    closed_seen = 0;
+                    stream_owner = -1;
+                    last_status = 0;
+                    ring_reset();
+                } else {
+                    closed_seen = 0;
+                    fast_until = m + 250;
+                }
+                node = read_mute();
+                if (node == 1 && guard_muted) {
+                    if (write_mute(1) == 0)
+                        logmsg("resume: re-applied mute");
+                } else if (node == 0 && guard_muted) {
+                    if (write_mute(1) == 0) {
+                        node = 1;
+                        logmsg("resume: re-applied mute");
+                    }
+                } else if (node == 0 && !guard_muted && st <= 0) {
+                    if (write_mute(1) == 0) {
+                        guard_muted = 1;
+                        set_state(1);
+                        node = 1;
+                        logmsg("resume: muted idle amp");
+                    } else {
+                        mute_at = m + g_grace_ms;
+                    }
+                }
+            }
+            prev_boot = b;
+            prev_mono = m;
+        }
+
+        /* Inspect the active playback stream. For dmix (default ALSA path) the
+         * kernel status cannot tell playback from silence, so look at the
+         * shared mixed ring buffer of the stream owner: all zeros means the
+         * app is only feeding digital silence (e.g. nextui after resume).
+         * Once the dmix ring is attached, avoid opening proc/sysfs files on
+         * every poll; only reconcile the kernel status twice a second. */
+        if (openers > 0) {
+            long long appl = -1;
+            int owner = -1;
+            int have_ring = 0;
+            int nz = 0;
+            unsigned long long h = 0;
+            int closed_now = 0;
+            long long t = now_ms();
+
+            if (stream_owner > 0 && shm_ring_peek(stream_owner, &nz, &h)) {
+                have_ring = 1;
+                if (t - last_status >= 500) {
+                    int st = status_info(&appl, &owner);
+                    last_status = t;
+                    if (st == 0) {
+                        openers = 0;
+                        audible = 0;
+                        last_appl = -1;
+                        ring_hash_since = 0;
+                        ring_hash = 0;
+                        last_audible = t;
+                        stream_owner = -1;
+                        last_status = 0;
+                        ring_reset();
+                        closed_seen = 0;
+                        closed_now = 1;
+                        logmsg("reconcile: pcm closed");
+                        node = read_mute();
+                        if (node == 0 && !guard_muted)
+                            mute_at = t + g_grace_ms;
+                    } else if (st > 0) {
+                        closed_seen = 0;
+                        if (owner > 0 && owner != stream_owner) {
+                            stream_owner = owner;
+                            have_ring = 0;
+                            ring_reset();
+                        }
+                    }
+                }
+            } else {
+                int st = status_info(&appl, &owner);
+                last_status = t;
+                if (st == 0) {
+                    if (++closed_seen >= 2) {
+                        closed_seen = 0;
+                        openers = 0;
+                        audible = 0;
+                        last_appl = -1;
+                        ring_hash_since = 0;
+                        ring_hash = 0;
+                        last_audible = t;
+                        stream_owner = -1;
+                        last_status = 0;
+                        ring_reset();
+                        closed_now = 1;
+                        logmsg("reconcile: pcm closed");
+                        node = read_mute();
+                        if (node == 0 && !guard_muted)
+                            mute_at = t + g_grace_ms;
+                    }
+                } else if (st > 0) {
+                    closed_seen = 0;
+                    if (owner > 0) stream_owner = owner;
+                    if (stream_owner > 0 &&
+                        shm_ring_peek(stream_owner, &nz, &h)) {
+                        have_ring = 1;
+                    }
+                }
+            }
+
+            if (!closed_now && openers > 0) {
+                int now_audible = 0;
+                if (have_ring) {
+                    if (nz) {
+                        if (h != ring_hash) {
+                            ring_hash = h;
+                            ring_hash_since = t;
+                        }
+                        /* Nonzero but completely static for over a second
+                         * is a stalled writer with stale buffer contents. */
+                        now_audible = (ring_hash_since &&
+                                       t - ring_hash_since < 1200);
+                    } else {
+                        ring_hash = h;
+                        ring_hash_since = 0;
+                    }
+                } else {
+                    ring_hash_since = 0;
+                    if (appl < 0) {
+                        int st2 = status_info(&appl, &owner);
+                        if (st2 > 0 && owner > 0) stream_owner = owner;
+                    }
+                    if (appl >= 0 && appl != last_appl) {
+                        last_appl = appl;
+                        if (appl > 0) now_audible = 1;
+                    }
+                }
+                if (now_audible) {
+                    last_audible = t;
+                    if (!audible) {
+                        audible = 1;
+                        logmsg("audio active");
+                    }
+                    mute_at = 0;
+                    if (guard_muted) {
+                        node = read_mute();
+                        if (node == 1) {
+                            if (write_mute(0) == 0) {
+                                guard_muted = 0;
+                                set_state(0);
+                                node = 0;
+                                logmsg("unmute: audio active");
+                            } else {
+                                logmsg("unmute failed: %s", strerror(errno));
+                            }
+                        } else if (node == 0) {
+                            guard_muted = 0;
+                            set_state(0);
+                            logmsg("external unmute detected (audio active)");
+                        }
+                    }
+                } else {
+                    if (audible) {
+                        audible = 0;
+                        logmsg("audio silent");
+                    }
+                    if (node == 0 && !guard_muted && !mute_at) {
+                        long long base = last_audible ? last_audible : t;
+                        long long mt = base + g_grace_ms;
+                        mute_at = mt > t ? mt : t;
+                    }
+                }
+            }
+        } else if (use_inotify) {
+            /* Safety net for missed inotify opens. */
+            long long t = now_ms();
+            if (t - last_check >= 500) {
+                last_check = t;
+                if (status_active() > 0) {
+                    openers = 1;
+                    audible = 0;
+                    last_appl = -1;
+                    ring_hash_since = 0;
+                    ring_hash = 0;
+                    stream_owner = -1;
+                    last_status = 0;
+                    ring_reset();
+                    fast_until = t + 250;
+                    logmsg("reconcile: pcm active");
                 }
             }
         }
 
         /* External state changes (UI volume mute/unmute). */
-        node = read_mute();
+        if (mute_dirty || !use_inotify || mute_wd < 0) {
+            node = read_mute();
+            mute_dirty = 0;
+        }
         if (node == 0 && guard_muted) {
             guard_muted = 0;
             set_state(0);
             logmsg("external unmute detected");
-            /* If nothing is playing, this was just the volume control
+            /* If nothing audible is playing, this was just the volume control
              * restoring the amp: mute again right away, don't wait for the
              * grace period (otherwise the idle hiss is audible again). */
-            if (openers == 0) {
+            if (!audible) {
                 if (write_mute(1) == 0) {
                     guard_muted = 1;
                     set_state(1);
                     node = 1;
-                    logmsg("mute: external unmute while idle");
+                    logmsg("mute: external unmute while silent");
                 } else {
                     mute_at = now_ms() + g_grace_ms;
                 }
             }
         }
-        if (node == 0 && openers == 0 && !guard_muted && !mute_at)
-            mute_at = now_ms() + g_grace_ms;
-
-        /* Safety net for missed inotify events: reconcile the opener count
-         * with the kernel ALSA substream status twice a second. */
-        if (use_inotify) {
-            long long now = now_ms();
-            if (now - last_check >= 500) {
-                last_check = now;
-                int st = status_active();
-                if (st == 0) {
-                    if (openers > 0) {
-                        if (++closed_seen >= 2) {
-                            openers = 0;
-                            closed_seen = 0;
-                            logmsg("reconcile: pcm closed");
-                            node = read_mute();
-                            if (node == 0 && !guard_muted)
-                                mute_at = now + g_grace_ms;
-                        }
-                    } else {
-                        closed_seen = 0;
-                    }
-                } else if (st > 0) {
-                    closed_seen = 0;
-                    if (openers == 0) {
-                        openers = 1;
-                        mute_at = 0;
-                        logmsg("reconcile: pcm active");
-                        node = read_mute();
-                        if (node == 1 && guard_muted && write_mute(0) == 0) {
-                            guard_muted = 0;
-                            set_state(0);
-                            node = 0;
-                            logmsg("unmute: reconcile active");
-                        }
-                    }
-                } else {
-                    closed_seen = 0;
-                }
-            }
+        if (node == 0 && !audible && !guard_muted && !mute_at) {
+            long long t = now_ms();
+            long long base = last_audible ? last_audible : t;
+            long long mt = base + g_grace_ms;
+            mute_at = mt > t ? mt : t;
         }
 
-        /* Grace timer expired while still idle: mute the amp. */
+        /* Grace timer expired while still silent: mute the amp. */
         if (mute_at && now_ms() >= mute_at) {
             mute_at = 0;
-            if (openers == 0) {
+            if (!audible) {
                 node = read_mute();
                 if (node == 0) {
                     if (write_mute(1) == 0) {
                         guard_muted = 1;
                         set_state(1);
-                        logmsg("mute: idle grace expired");
+                        logmsg("mute: silent grace expired");
                     } else {
                         logmsg("mute failed: %s", strerror(errno));
                         /* retry later */

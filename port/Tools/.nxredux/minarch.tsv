@@ -145,3 +145,5 @@ Press A to set and X to clear.\nOverrides Settings > Emulator Shortcuts.	A — �
 No cheat file loaded.\nGet cheats from Xtras > Cheat Database.\n\n	Файл читов не загружен.\nЧиты — в «Дополнения > База читов».\n\n
 Cheats: the core exposes no system RAM, RAM cheats can't apply\n	Ядро не даёт доступ к RAM — читы RAM недоступны\n
 SET	НАЗНАЧИТЬ
+Powering off	Выключение
+Quicksave created,\npowering off	Быстрое сохранение создано,\nвыключение

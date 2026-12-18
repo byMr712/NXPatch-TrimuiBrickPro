@@ -28,10 +28,11 @@ The build language is stored in `Tools/.nxredux/lang`. The updater reads it and 
 
 ## What's new in 1.3
 
-- The constant faint hiss from the speaker at idle is gone. On the Brick Pro the amplifier stayed powered while nothing was playing, exposing the analog noise floor. A small `spkguard` daemon (installed into `.system/bin/` and started from `auto.sh`) mutes the amplifier about 0.7 s after audio stops and unmutes it the moment playback starts.
+- The constant faint hiss from the speaker at idle is gone. On the Brick Pro the amplifier stayed powered while nothing was playing, exposing the analog noise floor. A small `spkguard` daemon (installed into `.system/bin/` and started from `auto.sh`) mutes the amplifier about 0.7 s after audio stops and unmutes it only while real (non-silent) audio is playing.
+- After wake from sleep the amplifier stays muted even though `nextui` reopens its audio stream and keeps feeding digital silence, so the hiss does not return after suspend. The guard reads the mixed buffer of the ALSA `dmix` stream (and falls back to the PCM pointer for direct `hw` playback) to tell real sound from silence. Silent streams and short clicks are handled correctly, and real playback unmutes within a few tens of milliseconds.
 - Raising the volume from zero while idle now re-mutes the amplifier immediately (no 0.7 s grace period), so the hiss does not come back. The post-playback grace period remains to avoid clicks between tracks.
 - Added reconciliation of the PCM state against the kernel (fallback for missed `inotify` events and queue overflows), so the guard can no longer get stuck thinking audio is still playing.
-- When idle, `spkguard` does not poll on a timer; it waits for events (`inotify` on the PCM device and the mute node): zero wakeups, ~4 KB RAM, one thread.
+- When no stream is open, `spkguard` does not poll on a timer; it waits for events (`inotify` on the PCM device and the mute node): zero wakeups, ~110 KB RAM, one thread. While a silent stream stays open, it scans the shared ring buffer at a low rate.
 - A user mute (volume 0) is never overridden. Removing the patch restores the original `auto.sh` and deletes the daemon and binary.
 
 ## What's new in 1.2
